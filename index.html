@@ -54,7 +54,9 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:none}
 .gl #gl{display:block}
 .gl .aura,.gl .dots{display:none}
-.gl{--glass-bg:transparent;--glass-edge:inset 0 0 0 0 transparent;--glass-drop:0 18px 30px -18px rgba(0,10,40,.55)}
+.gl{--glass-bg:transparent;--glass-edge:inset 0 0 0 0 transparent;--glass-drop:0 0 0 0 transparent}
+.gl .key.down,.gl .pill.ready{box-shadow:none;animation:none}   /* keine Kontur, kein Schweben: das Glas liegt im Bild */
+.gl .key .core{display:none}   /* Druck-Leuchten kommt aus dem Shader, ohne harte Kante */
 .gl .glass{-webkit-backdrop-filter:none;backdrop-filter:none;text-shadow:0 1px 3px rgba(0,10,40,.45)}
 .gl .knob-face{-webkit-backdrop-filter:none;backdrop-filter:none}
 .gl .key .sheen{display:none}
@@ -239,7 +241,7 @@ body.glow .aura.hot{opacity:1}
 .tab:active svg{transform:scale(.8);transition-duration:.1s}
 .tab[aria-selected="true"]{color:var(--accent-hot)}
 .tab[aria-selected="true"] svg{filter:drop-shadow(0 0 6px rgba(255,138,61,.55))}
-.gl .ind{background:none;box-shadow:0 10px 18px -10px rgba(0,10,40,.5)}
+.gl .ind{background:none;box-shadow:none}
 .gl .tab[aria-selected="true"]{color:var(--accent-hot)}
 .tabs.drag .tab[aria-selected="true"]{color:rgba(255,255,255,.82)}
 .tabs.drag .tab.near{color:var(--accent-hot)}
@@ -874,6 +876,7 @@ void main(){
 const GL_LENS_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform vec4 uR; uniform vec3 uP; uniform float uDpr; uniform sampler2D uBg;
+uniform vec3 uG;   // Druck-Leuchten: Position (Geräte-Pixel), Stärke
 in vec2 vP; out vec4 o;
 float box(vec2 p){ vec2 q = abs(p - uR.xy) - uR.zw + uP.x; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - uP.x; }
 vec3 bgAt(vec2 p){ return texture(uBg, vec2(p.x / uRes.x, 1. - p.y / uRes.y)).rgb; }
@@ -916,6 +919,9 @@ void main(){
   vec3 H = normalize(normalize(vec3(-.45, -.65, .6)) + vec3(0., 0., 1.));
   col += pow(max(dot(N, H), 0.), 120.) * 1.3;
 
+  // Druck-Leuchten: warmes Licht im Glas, vom Finger aus
+  float gd = length(vP - uG.xy) / max(uR.z, uR.w);
+  col += vec3(1., .55, .22) * uG.z * (exp(-gd * gd * 3.) * 1.1 + .15);
   // Rand fließt in den Hintergrund über wie ein Tropfen, keine Kontur
   col = mix(bgAt(vP), col, smoothstep(0., .12, x));
   o = vec4(col, cov * uP.z);
@@ -941,7 +947,7 @@ function initGL(){
   };
   const pBg = prog(GL_FULL_VS, GL_BG_FS, ['uRes', 'uPar', 'uT', 'uHot']);
   const pCopy = prog(GL_FULL_VS, GL_COPY_FS, ['uRes', 'uBg']);
-  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg']);
+  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uG']);
   if (!pBg || !pCopy || !pLens) return;
 
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
@@ -1001,6 +1007,13 @@ function initGL(){
       const hw = r.width / 2, hh = r.height / 2;
       gl.uniform4f(pLens.u.uR, (r.left + hw) * dpr, (r.top + hh) * dpr, hw * dpr, hh * dpr);
       gl.uniform3f(pLens.u.uP, radius(L, r.width, r.height) * dpr, Math.max(9, Math.min(46, Math.min(hw, hh) * .62)) * dpr, a);
+      L.g = L.el.classList.contains('down') ? 1 : (L.g || 0) * .94;   // klingt nach dem Loslassen weich aus
+      let fx = r.left + hw, fy = r.top + hh;
+      if (L.g > .01){
+        const px = parseFloat(L.el.style.getPropertyValue('--px')), py = parseFloat(L.el.style.getPropertyValue('--py'));
+        if (!isNaN(px) && !isNaN(py)){ fx = r.left + r.width * px / 100; fy = r.top + r.height * py / 100; }
+      }
+      gl.uniform3f(pLens.u.uG, fx * dpr, fy * dpr, L.g);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }
