@@ -1177,7 +1177,7 @@ function initGL(){
       it.S = 1 + .07 * L.s;
       it.ext = Math.hypot(L.dx, L.dy) + Math.max(hw, hh) * Math.abs(it.S - 1);
       it.sig = sigOf(L, hw, hh); it.rad = radius(L, r.width, r.height);
-      it.bev = Math.max(9, Math.min(46, Math.min(hw, hh) * .62));
+      it.bev = Math.max(9, Math.min(46, Math.min(hw, hh) * .62, it.rad));   // nie breiter als der Eckenradius: sonst knickt die Wölbung diagonal in der Ecke
       L.g = L.el.classList.contains('down') ? 1 : L.g * .94;   // Druck-Leuchten klingt weich aus
       it.fx = cx; it.fy = cy;
       if (L.g > .01){
