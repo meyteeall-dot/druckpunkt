@@ -145,10 +145,6 @@ body.glow .aura.hot{opacity:1}
 .key.down .glyph{color:#fff3e6;filter:drop-shadow(0 0 6px var(--accent)) drop-shadow(0 0 14px rgba(255,138,61,.8));transition:color .03s,filter .03s}
 .key .lbl{position:relative;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);transition:color .6s}
 .key.down .lbl{color:var(--accent-hot);transition:color .03s}
-.ring{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;pointer-events:none;
-  border:1.5px solid rgba(255,180,120,.9);box-shadow:0 0 12px rgba(255,138,61,.8);
-  animation:ring .7s cubic-bezier(.1,.7,.3,1) forwards}
-@keyframes ring{to{transform:scale(7);opacity:0;border-width:.5px}}
 
 /* ---------- Luftpolster ---------- */
 .wrap{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;padding:14px;border-radius:30px;touch-action:none;
@@ -456,11 +452,8 @@ function keyTilt(el, e){
   return [x, y];
 }
 function keyDown(el, e){
-  const [x, y] = keyTilt(el, e);
+  keyTilt(el, e);
   el.classList.add('down');
-  const r = document.createElement('span'); r.className = 'ring';
-  r.style.left = (x * 100) + '%'; r.style.top = (y * 100) + '%';
-  r.addEventListener('animationend', () => r.remove()); el.appendChild(r);
   const s = SOUNDS[el.dataset.s]; s.play();
   flash(e.clientX, e.clientY, el.dataset.s === 'puls' ? 1.8 : el.dataset.s === 'gong' ? 1.4 : 1);
   buzz(el.dataset.s === 'puls' ? 28 : el.dataset.s === 'gong' ? 18 : 9);
