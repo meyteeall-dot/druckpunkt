@@ -170,6 +170,9 @@ body[data-screen=satisfying] #back{width:44px;opacity:1;margin-right:0}   /* Zur
   transition:opacity .35s ease,transform .65s var(--spring)}
 .view.on{opacity:1;transform:none;pointer-events:auto}
 .view > .inner{margin:auto 0;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
+/* Nur wenn ein Bereich wirklich scrollt: Inhalt läuft an Ober- und Unterkante auf 14 px weich aus, genau wie sein Glas */
+.scrolly{-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent)}
+.view.scrolly,.home.scrolly{padding-top:14px;padding-bottom:14px}
 .cap{font-size:12.5px;color:var(--muted);text-align:center;max-width:32ch;line-height:1.5}
 .cap b{color:var(--ink);font-weight:700}
 
@@ -1078,6 +1081,7 @@ const GL_LENS_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform vec4 uR; uniform vec3 uP; uniform float uDpr; uniform sampler2D uBg; uniform vec3 uGlowC; uniform float uLight;
 uniform vec4 uW;    // Welle: Ursprung relativ zur Mitte (xy), Radius der Front (z), Stärke (w)
+uniform vec4 uClip; // Scrollbereich (links, oben, rechts, unten): außerhalb kein Glas, am Rand 14 px Verlauf
 // Index 0 ist dieses Glas, danach die Nachbarn, mit denen es verschmelzen kann.
 uniform vec4 uNR[8];  // Mitte, halbe Größe
 uniform vec4 uNJ[8];  // Zug: Anker relativ zur Mitte (xy), Verschiebung (zw)
@@ -1117,6 +1121,9 @@ vec2 bend(vec3 N, float ior, float T, float lim){
   return off * min(1., lim / max(length(off), 1e-4));
 }
 void main(){
+  float cdist = min(min(vP.x - uClip.x, uClip.z - vP.x), min(vP.y - uClip.y, uClip.w - vP.y));
+  if (cdist <= 0.) discard;
+  float clipA = smoothstep(0., 14. * uDpr, cdist);
   float d0 = box(vP);
   if (d0 > 3. * uDpr) discard;
   // Jeder Bildpunkt gehört dem nächsten Glas, sonst würde die Brücke doppelt gezeichnet (Toleranz gegen Löcher bei Gleichstand)
@@ -1192,7 +1199,7 @@ void main(){
   }
   col *= 1. - uLight * .14 * pow(1. - x, 2.) * (1. - bf);   // heller Grund: Glas bekommt am Rand etwas Tiefe statt zu verschwinden
   col = mix(bgAt(vP), col, smoothstep(0., .12, x));   // Rand fließt in den Hintergrund
-  o = vec4(col, cov * uP.z);
+  o = vec4(col, cov * uP.z * clipA);
 }`;
 
 // Farbwelten: bg = Variante im Hintergrund-Shader, glow = Druck-Leuchten, sw = Vorschau im Auswahl-Tropfen
@@ -1237,7 +1244,7 @@ function initGL(){
     return p;
   };
   const pBg = prog(GL_FULL_VS, GL_BG_FS, ['uRes', 'uPar', 'uT', 'uHot', 'uTA', 'uTB', 'uTF', 'uGlow']);
-  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uW', 'uM', 'uNR[0]', 'uNJ[0]', 'uNQ[0]', 'uNG[0]', 'uNN', 'uK', 'uSelf', 'uBA[0]', 'uBR[0]', 'uNB', 'uGlowC', 'uLight']);
+  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uW', 'uM', 'uNR[0]', 'uNJ[0]', 'uNQ[0]', 'uNG[0]', 'uNN', 'uK', 'uSelf', 'uBA[0]', 'uBR[0]', 'uNB', 'uGlowC', 'uLight', 'uClip']);
   if (!pBg || !pLens) return;
 
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
@@ -1253,7 +1260,7 @@ function initGL(){
   const bonds = new Map();   // Paar -> { g: Dicke des Fadens 0..1 (Feder), v, dying }
   const lenses = $$('.glass, .ind').map((el, id) => ({ id,
     el, view: el.closest('.view')?.id || null, screen: el.closest('.screen')?.id || null, r: null,
-    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind'), kids: el.matches('.wrap') ? [...el.children] : null,
+    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind'), kids: el.matches('.wrap') ? [...el.children] : null, clip: el.parentElement.closest('.view, .home'),
     dx: 0, dy: 0, vx: 0, vy: 0, s: 0, sv: 0, ax: 0, ay: 0,
     grab: null, p0x: 0, p0y: 0, px: 0, py: 0, pt: 0, fvx: 0, fvy: 0, rip: -1e9, rx: 0, ry: 0, cdx: 0, cdy: 0, g: 0
   }));
@@ -1459,6 +1466,7 @@ function initGL(){
       const g = find(A); if (!threads.has(g)) threads.set(g, []);
       threads.get(g).push([...end(A, sg), ...end(B, -sg), rad, rad * 1.2 + 4]);   // kleiner Übergang: Faden schmiegt sich nur an der Kontaktstelle an
     }
+    const clipR = new Map();   // Scrollbereiche: Rechteck einmal pro Frame
     // 4) zeichnen: jedes Glas mit seiner ganzen Gruppe in derselben Reihenfolge, damit alle dieselbe Form rechnen
     for (const it of items){
       const { L, a, hw, hh, cx, cy } = it;
@@ -1479,6 +1487,10 @@ function initGL(){
       gl.uniform4f(pLens.u.uR, cx * dpr, cy * dpr, hw * dpr, hh * dpr);
       gl.uniform3f(pLens.u.uP, it.rad * dpr, it.bev * dpr, a);
       gl.uniform4f(pLens.u.uW, L.rx * dpr, L.ry * dpr, rt * 230 * dpr, amp);
+      if (L.clip && L.clip.classList.contains('scrolly')){
+        let c = clipR.get(L.clip); if (!c){ c = L.clip.getBoundingClientRect(); clipR.set(L.clip, c); }
+        gl.uniform4f(pLens.u.uClip, c.left * dpr, c.top * dpr, c.right * dpr, c.bottom * dpr);
+      } else gl.uniform4f(pLens.u.uClip, -1e5, -1e5, 1e5, 1e5);
       gl.uniform1f(pLens.u.uM, (it.ext + 4 + (it.bonded ? BREAK / 2 + 16 : list.length > 1 ? MERGE : 0)) * dpr);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
@@ -1527,12 +1539,23 @@ function go(id, from, silent){
   if (!silent){ tone({ f: id === 'home' ? 640 : 420, f2: id === 'home' ? 420 : 680, t: .12, v: .07, send: .3 }); buzz(10); }
 }
 // Adresse #satisfying: die Zurück-Geste des Handys führt zur Übersicht
+// Zurück nur dann über den Verlauf, wenn die App den Eintrag selbst angelegt hat; sonst würde die Seite verlassen
+let ownEntry = false;
 function navigate(id, from){
-  if (id === 'home'){ if (location.hash) history.back(); else go('home'); }
-  else { go(id, from); location.hash = id; }
+  if (id === 'home'){
+    if (ownEntry){ ownEntry = false; history.back(); }
+    else { go('home'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
+  }
+  else { go(id, from); location.hash = id; ownEntry = true; }
 }
-addEventListener('hashchange', () => go(location.hash.slice(1) || 'home', document.querySelector(`.tile[data-app="${location.hash.slice(1)}"]`)));
+addEventListener('hashchange', () => (location.hash || (ownEntry = false), go(location.hash.slice(1) || 'home', document.querySelector(`.tile[data-app="${location.hash.slice(1)}"]`)));
 $('#back').addEventListener('click', () => navigate('home'));
+
+// Scrollbereiche markieren, sobald ihr Inhalt nicht mehr hineinpasst (Größenänderung, neue Inhalte)
+const SCROLLERS = $$('.view, .home');
+function markScroll(){ SCROLLERS.forEach(c => c.classList.toggle('scrolly', c.scrollHeight > c.clientHeight + 1)); }
+const scrollRO = new ResizeObserver(markScroll);
+SCROLLERS.forEach(c => { scrollRO.observe(c); if (c.firstElementChild) scrollRO.observe(c.firstElementChild); });
 
 const sndBtn = $('#snd');
 function renderSnd(){
