@@ -772,7 +772,9 @@ $$('.tab').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
    und rastet beim Loslassen auf dem nächsten Tab ein. Ein kurzer Tipp bleibt ein normaler Klick. */
 const tabsEl = $('.tabs'), ind = $('.ind'), tabBtns = $$('.tab');
 let swp = null;
-tabsEl.addEventListener('pointerdown', e => { swp = { id: e.pointerId, x0: e.clientX, x: e.clientX, t: e.timeStamp, v: 0, on: false, near: -1 }; });
+tabsEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('.tab')?.getAttribute('aria-selected') !== 'true'){ swp = null; return; }   // nur die Linse selbst lässt sich ziehen
+  swp = { id: e.pointerId, x0: e.clientX, x: e.clientX, t: e.timeStamp, v: 0, on: false, near: -1 }; });
 tabsEl.addEventListener('pointermove', e => {
   if (!swp || e.pointerId !== swp.id) return;
   if (!swp.on){
