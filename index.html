@@ -1210,6 +1210,10 @@ const THEME_GL = { bg: 0, glow: THEMES.color.glow, light: 0 };   // was der Shad
 
 const WAVES = false;   // Oberflächen-Welle bei Berührung: testweise aus
 // Tropfen-Bindung (CSS-px): Brücke bildet sich erst bei FORM Abstand, hält dann wie ein zäher Faden und reißt bei BREAK.
+// UNBEWEGLICH: verformbar (Delle unter dem Finger, Aufquellen, Nachwackeln), aber das Glas wandert nicht mit dem Finger.
+// Selbst gezogen bildet es keine Glasfäden; zieht man ein anderes Glas heran, darf es sich verbinden.
+// "Das Teil unbeweglich" = hier einen Selektor ergänzen.
+const FIXED = ['.wrap', '.canvasbox'];
 const MERGE = 10, FORM = 2, BREAK = 14, ATTR = 10;   // ATTR: ab hier lehnt sich der Nachbar einem gezogenen Tropfen entgegen
 const BA = new Float32Array(16), BR = new Float32Array(16);
 const NR = new Float32Array(32), NJ = new Float32Array(32), NQ = new Float32Array(32), NG = new Float32Array(32);
@@ -1249,7 +1253,7 @@ function initGL(){
   const bonds = new Map();   // Paar -> { g: Dicke des Fadens 0..1 (Feder), v, dying }
   const lenses = $$('.glass, .ind').map((el, id) => ({ id,
     el, view: el.closest('.view')?.id || null, screen: el.closest('.screen')?.id || null, r: null,
-    big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind'), kids: el.matches('.wrap') ? [...el.children] : null,
+    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind'), kids: el.matches('.wrap') ? [...el.children] : null,
     dx: 0, dy: 0, vx: 0, vy: 0, s: 0, sv: 0, ax: 0, ay: 0,
     grab: null, p0x: 0, p0y: 0, px: 0, py: 0, pt: 0, fvx: 0, fvy: 0, rip: -1e9, rx: 0, ry: 0, cdx: 0, cdy: 0, g: 0
   }));
@@ -1305,7 +1309,10 @@ function initGL(){
   function physics(L, hw, hh, cx, cy, dt){
     const held = L.grab !== null, R = Math.min(hw, hh);
     let tx = 0, ty = 0;
-    if (held && L.big){
+    if (held && L.fixed){                                      // unbeweglich: kleine Delle, am Aufsetzpunkt verankert
+      tx = (L.px - L.p0x) * .3; ty = (L.py - L.p0y) * .3;
+      const m = Math.hypot(tx, ty); if (m > 10){ tx *= 10 / m; ty *= 10 / m; }
+    } else if (held && L.big){
       L.ax = L.px - cx; L.ay = L.py - cy;                       // Spur: Anker wandert mit dem Finger
       L.fvx *= .9; L.fvy *= .9;
       tx = L.fvx * 40; ty = L.fvy * 40;
@@ -1317,7 +1324,7 @@ function initGL(){
     const k = held ? 520 : 190, c = held ? 40 : L.atx || L.aty ? 12 : 6.5;
     L.vx += (k * (tx - L.dx) - c * L.vx) * dt; L.dx += L.vx * dt;
     L.vy += (k * (ty - L.dy) - c * L.vy) * dt; L.dy += L.vy * dt;
-    L.sv += (300 * ((held && !L.big ? 1 : 0) - L.s) - 9 * L.sv) * dt; L.s += L.sv * dt;
+    L.sv += (300 * ((held && (!L.big || L.fixed) ? 1 : 0) - L.s) - 9 * L.sv) * dt; L.s += L.sv * dt;
     if (L.kids){                                                 // Folie: jede Blase wandert so weit, wie das Glas an ihrer Stelle verformt ist
       const m = Math.hypot(L.dx, L.dy);
       if (m > .15 || L.kmoved){
@@ -1397,7 +1404,8 @@ function initGL(){
                             : Math.min(A.cx + A.hw, B.cx + B.hw) - Math.max(A.cx - A.hw, B.cx - B.hw)) > 20;
         const sg = horiz ? Math.sign(ddx) || 1 : Math.sign(ddy) || 1, ta = tip(A, sg, horiz), tb = tip(B, -sg, horiz);
         const gap = horiz ? (tb.x - ta.x) * sg : (tb.y - ta.y) * sg;   // gemessen zwischen den Spitzen, nicht pauschal
-        const key = A.L.id + ':' + B.L.id, held = A.L.grab !== null || B.L.grab !== null;
+        const key = A.L.id + ':' + B.L.id;
+        const held = (A.L.grab !== null && !A.L.fixed) || (B.L.grab !== null && !B.L.fixed);   // nur bewegliche Gläser ziehen Fäden
         let bd = bonds.get(key), bonded = !!bd && !bd.dying;
         if (!bonded && held && side && gap < FORM && !RM){   // nur aktiv: sonst ketten sich nachschwingende Tropfen zusammen
           if (bd) bd.dying = false; else bonds.set(key, bd = { g: 0, v: 0, dying: false });
@@ -1429,7 +1437,7 @@ function initGL(){
     for (const it of items){
       const { L, r, hw, hh, cx, cy } = it;
       if (!RM) physics(L, hw, hh, cx, cy, dt);
-      it.S = 1 + .07 * L.s;
+      it.S = 1 + (L.fixed ? .02 : .07) * L.s;   // Unbewegliche quellen nur sanft auf
       it.ext = Math.hypot(L.dx, L.dy) + Math.max(hw, hh) * Math.abs(it.S - 1);
       it.sig = sigOf(L, hw, hh); it.rad = radius(L, r.width, r.height);
       it.bev = Math.max(9, Math.min(46, Math.min(hw, hh) * .62, it.rad));   // nie breiter als der Eckenradius: sonst knickt die Wölbung diagonal in der Ecke
