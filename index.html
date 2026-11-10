@@ -126,12 +126,18 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
 .gl body[data-theme=porcelain] .key .glyph{color:#13254d}
 .gl body[data-theme=porcelain] .key .lbl,.gl body[data-theme=porcelain] .readout .k,.gl body[data-theme=porcelain] .sw .l,.gl body[data-theme=porcelain] .tab{color:rgba(19,37,77,.85)}
 .gl body[data-theme=porcelain] .tab[aria-selected="true"]{color:var(--accent-hot)}
-/* Auswahl der Farbwelt: Glastropfen, die aus dem Knopf fließen */
-.picker{position:absolute;z-index:6;top:calc(env(safe-area-inset-top) + 66px);left:16px;right:16px;display:flex;justify-content:center;gap:7px;pointer-events:none}
-.picker[hidden]{display:none}
-.swatch{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;pointer-events:auto}
-.swatch .sd{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25);transition:transform .5s var(--spring)}
-.swatch.on .sd{transform:scale(1.4)}
+/* Auswahl der Farbwelt: Glas-Schublade, die unter der Impuls-Leiste hervorgleitet (liegt eine Schicht darunter) */
+.ro-wrap{position:relative;margin-top:14px}
+.ro-wrap .readout{margin-top:0;z-index:2}
+.picker{position:absolute;z-index:1;left:8px;right:8px;top:calc(100% - 18px);height:0;overflow:hidden;border-radius:22px;
+  transition:height .55s var(--spring)}
+.picker.open{height:76px}
+.picker-row{position:absolute;left:0;right:0;bottom:13px;display:flex;justify-content:space-evenly;align-items:center}
+.swatch{width:26px;height:26px;border-radius:50%;padding:0;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.3);
+  outline:2px solid transparent;outline-offset:3px;
+  transition:outline-color .3s,outline-offset .45s var(--spring),transform .45s var(--spring),box-shadow .3s}
+.swatch:active{transform:scale(.88);transition-duration:.1s}
+.swatch.on{outline-color:var(--accent-hot);outline-offset:4px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.3),0 0 14px rgba(var(--acc),.55)}   /* Ring in der Akzentfarbe: gewählte Welt */
 
 .readout{margin-top:14px;display:flex;align-items:baseline;justify-content:space-between;gap:10px;
   padding:12px 18px;border-radius:22px;font-variant-numeric:tabular-nums}
@@ -294,9 +300,12 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
     </div>
   </header>
 
-  <div class="readout glass" id="ro" aria-live="polite">
-    <div><span class="k">Impuls</span><span class="n" id="ro-n">Bereit</span></div>
-    <span class="v" id="ro-v">0 Hz</span>
+  <div class="ro-wrap">
+    <div class="picker glass" id="picker" role="listbox" aria-label="Farbwelt" inert><div class="picker-row"></div></div>
+    <div class="readout glass" id="ro" aria-live="polite">
+      <div><span class="k">Impuls</span><span class="n" id="ro-n">Bereit</span></div>
+      <span class="v" id="ro-v">0 Hz</span>
+    </div>
   </div>
 
   <main class="stage">
@@ -348,7 +357,6 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
     <button class="tab" role="tab" aria-selected="false" data-t="dial"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12l3.5-4.5"/><path d="M5 19l1.5-1.5M19 19l-1.5-1.5"/></svg>Regler</button>
     <button class="tab" role="tab" aria-selected="false" data-t="sparks"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Funken</button>
   </nav>
-  <div class="picker" id="picker" role="listbox" aria-label="Farbwelt" hidden></div>
 </div>
 
 <script>
@@ -1318,7 +1326,7 @@ function initGL(){
       if (r.width < 2 || r.height < 2) continue;
       const hw = r.width / 2, hh = r.height / 2;
       L.atx = L.aty = 0;
-      const it = { L, r, a, hw, hh, cx: r.left + hw, cy: r.top + hh, solo: L.el.classList.contains('ind'), bonded: false };
+      const it = { L, r, a, hw, hh, cx: r.left + hw, cy: r.top + hh, solo: L.el.matches('.ind, #picker'), bonded: false };
       it.p = it; items.push(it);
     }
     const find = x => { while (x.p !== x) x = x.p = x.p.p; return x; };
@@ -1432,10 +1440,10 @@ const themeBtn = $('#theme'), picker = $('#picker');
 // Ein Glastropfen je Farbwelt; sie müssen vor initGL im DOM sein, damit sie als Linsen erfasst werden
 const swatches = Object.entries(THEMES).map(([id, t]) => {
   const b = document.createElement('button');
-  b.className = 'swatch glass'; b.dataset.t = id; b.setAttribute('role', 'option'); b.setAttribute('aria-label', t.name);
-  b.innerHTML = `<span class="sd" style="background:${t.sw}"></span>`;
-  b.addEventListener('click', () => { setTheme(id); setTimeout(() => togglePicker(false), 260); });
-  picker.appendChild(b); return b;
+  b.className = 'swatch'; b.dataset.t = id; b.style.background = t.sw;
+  b.setAttribute('role', 'option'); b.setAttribute('aria-label', t.name);
+  b.addEventListener('click', () => { if (S.theme !== id) setTheme(id); });   // Schublade bleibt offen: Welten vergleichen
+  picker.firstElementChild.appendChild(b); return b;
 });
 function setTheme(t, silent){
   if (!THEMES[t]) t = 'color';
@@ -1444,20 +1452,12 @@ function setTheme(t, silent){
   swatches.forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-selected', b.dataset.t === t); });
   if (!silent){ tone({ f: 520, f2: 760, t: .1, v: .07, send: .3 }); buzz(8); }
 }
-// Tropfen fließen aus dem Knopf heraus und beim Schließen wieder hinein (Linsen folgen der Bewegung)
+// Schublade auf/zu: Höhe federt, die Glaslinse folgt ihrem Rechteck
 let pickOpen = false;
 function togglePicker(open = !pickOpen){
   if (open === pickOpen) return;
   pickOpen = open; themeBtn.setAttribute('aria-expanded', open);
-  if (open) picker.hidden = false;
-  const r0 = themeBtn.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
-  const anims = swatches.map((b, i) => {
-    const r = b.getBoundingClientRect(), from = `translate(${cx - r.left - r.width / 2}px, ${cy - r.top - r.height / 2}px) scale(.25)`;
-    const k = [{ transform: from }, { transform: 'none' }];
-    return b.animate(open ? k : k.reverse(), RM ? { duration: 1, fill: 'forwards' } :
-      { duration: open ? 560 : 300, delay: (open ? i : swatches.length - 1 - i) * 30, easing: open ? 'cubic-bezier(.2,1.4,.35,1)' : 'cubic-bezier(.5,0,.8,.4)', fill: 'both' });
-  });
-  if (!open) Promise.all(anims.map(a => a.finished)).then(() => { if (!pickOpen) picker.hidden = true; });
+  picker.classList.toggle('open', open); picker.inert = !open;
   tone({ f: open ? 600 : 700, f2: open ? 820 : 520, t: .06, v: .05, send: .2 }); buzz(5);
 }
 themeBtn.addEventListener('click', () => togglePicker());
