@@ -231,8 +231,8 @@ body.glow .aura.hot{opacity:1}
   background:linear-gradient(160deg,rgba(255,255,255,.26),rgba(255,255,255,.08));
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 1.5px 0 rgba(255,255,255,.55),
              inset 0 -10px 16px -10px rgba(255,170,100,.4),0 8px 18px -8px rgba(0,0,0,.55);
-  transform:translateX(calc(var(--i,0) * (100% + 4px)));
-  transition:transform .65s var(--spring),scale .45s var(--spring)}
+  translate:calc(var(--i,0) * (100% + 4px)) 0;   /* eigene Eigenschaft: scale dehnt nur die Linse, nicht den Weg */
+  transition:translate .6s cubic-bezier(.25,1.12,.4,1),scale .45s var(--spring)}
 .tabs.drag .ind{transition:scale .12s ease-out}
 .tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 2px 8px;border-radius:26px;
   color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.02em;transition:color .35s}
@@ -760,7 +760,7 @@ function show(t, silent){
   const tabs = $$('.tab'), i = tabs.findIndex(b => b.dataset.t === t);
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
   $('.tabs').style.setProperty('--i', i);
-  if (!silent && !RM) $('.ind').animate([{ scale: '1 1' }, { scale: '1.25 .88', offset: .3 }, { scale: '1 1' }], { duration: 560, easing: 'ease-out' });  // Glas "dehnt" sich beim Gleiten
+  if (!silent && !RM) $('.ind').animate([{ scale: '1 1' }, { scale: '1.14 .92', offset: .3 }, { scale: '1 1' }], { duration: 560, easing: 'ease-out' });  // Glas "dehnt" sich beim Gleiten
   if (VF.cur !== 'v-' + t){ VF.prev = VF.cur; VF.cur = 'v-' + t; VF.t0 = silent ? -1e9 : performance.now(); }
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + t));
   if (t === 'sparks') startSparks(); else stopSparks();
@@ -939,6 +939,8 @@ void main(){
   o = vec4(col, cov * uP.z);
 }`;
 
+const WAVES = false;   // Oberflächen-Welle bei Berührung: testweise aus
+
 function initGL(){
   if (document.documentElement.classList.contains('gl')) return;
   const cv = $('#gl');
@@ -1072,7 +1074,7 @@ function initGL(){
       const hw = r.width / 2, hh = r.height / 2, cx = r.left + hw, cy = r.top + hh;
       if (!RM) physics(L, hw, hh, cx, cy, dt);
       const S = 1 + .07 * L.s, sig = L.big ? 60 : Math.min(hw, hh) + 10;
-      const rt = (now - L.rip) / 1000, amp = RM || rt > 2.5 ? 0 : .55 * Math.exp(-rt * 2.2);
+      const rt = (now - L.rip) / 1000, amp = !WAVES || RM || rt > 2.5 ? 0 : .55 * Math.exp(-rt * 2.2);
       gl.uniform4f(pLens.u.uR, cx * dpr, cy * dpr, hw * dpr, hh * dpr);
       gl.uniform3f(pLens.u.uP, radius(L, r.width, r.height) * dpr, Math.max(9, Math.min(46, Math.min(hw, hh) * .62)) * dpr, a);
       gl.uniform4f(pLens.u.uJ, L.ax * dpr, L.ay * dpr, L.dx * dpr, L.dy * dpr);
