@@ -164,15 +164,29 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
 .tile svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .tile .ti{filter:drop-shadow(0 0 8px rgba(var(--acc),.45))}
 #back{width:0;opacity:0;margin-right:-10px;overflow:hidden;transition:width .5s var(--spring),opacity .25s,margin-right .5s var(--spring)}
-body[data-screen=satisfying] #back{width:44px;opacity:1;margin-right:0}   /* Zurück-Knopf wächst als Tropfen heraus */
+body:not([data-screen=home]) #back{width:44px;opacity:1;margin-right:0}   /* Zurück-Knopf wächst als Tropfen heraus */
 .view{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:14px;
   overflow:auto;opacity:0;transform:translateY(18px) scale(.96);pointer-events:none;
   transition:opacity .35s ease,transform .65s var(--spring)}
 .view.on{opacity:1;transform:none;pointer-events:auto}
 .view > .inner{margin:auto 0;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
+/* Modul Glas: Vorschau und gläserne Schieberegler (Bahn unbeweglich, Knopf als eigenes Glas, natives Range-Feld darüber für Finger und Tastatur) */
+.gsets{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:18px;padding:2px 2px 12px}
+.gprev{flex:none;height:112px;border-radius:30px;display:flex;align-items:center;justify-content:center;gap:12px;font-weight:700;font-size:15px;color:var(--ink)}
+.gprev svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 8px rgba(var(--acc),.45))}
+.gs{flex:none;display:flex;flex-direction:column;gap:9px}
+.gs-head{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.gs-head b{color:var(--ink);font-size:13px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.gs-track{position:relative;height:36px;border-radius:999px;--v:.5}
+.gs-fill{position:absolute;left:8px;top:50%;height:6px;margin-top:-3px;border-radius:3px;width:calc((100% - 16px) * var(--v));
+  background:linear-gradient(90deg,rgba(var(--acc),.3),rgba(var(--acc),.95));box-shadow:0 0 10px rgba(var(--acc),.5)}
+.gs-thumb{position:absolute;top:4px;width:28px;height:28px;border-radius:50%;left:calc(4px + (100% - 36px) * var(--v));pointer-events:none}
+.gs input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;touch-action:none}
+.gs input:focus-visible + .gs-focus{outline:2px solid var(--accent);outline-offset:3px;position:absolute;inset:0;border-radius:999px}
+.gsets .pill{align-self:center;flex:none}
 /* Nur wenn ein Bereich wirklich scrollt: Inhalt läuft an Ober- und Unterkante auf 14 px weich aus, genau wie sein Glas */
 .scrolly{-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent)}
-.view.scrolly,.home.scrolly{padding-top:14px;padding-bottom:14px}
+.view.scrolly,.home.scrolly,.gsets.scrolly{padding-top:14px;padding-bottom:14px}
 .cap{font-size:12.5px;color:var(--muted);text-align:center;max-width:32ch;line-height:1.5}
 .cap b{color:var(--ink);font-weight:700}
 
@@ -385,6 +399,14 @@ body[data-screen=satisfying] #back{width:44px;opacity:1;margin-right:0}   /* Zur
     <button class="tab" role="tab" aria-selected="false" data-t="sparks"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Funken</button>
   </nav>
   </section>
+
+  <!-- Modul: Glas (Regler werden per Skript erzeugt) -->
+  <section class="screen" id="s-glass" aria-label="Glas" inert>
+    <div class="gsets" id="gsets">
+      <div class="gprev glass" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5c3.2 4 5.5 7.1 5.5 10a5.5 5.5 0 0 1-11 0c0-2.9 2.3-6 5.5-10z"/></svg>Vorschau</div>
+      <button class="pill glass" id="greset">Zurücksetzen</button>
+    </div>
+  </section>
   </div>
 </div>
 
@@ -394,7 +416,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STEPS = 27;                       // Rastpunkte des Reglers (270° / 10°)
-const S = { tab: 'keys', popped: [], knob: 12, rain: false, glow: false, haptic: true, sound: true, theme: 'color' };
+const S = { tab: 'keys', popped: [], knob: 12, rain: false, glow: false, haptic: true, sound: true, theme: 'color', glass: null };
 
 /* =================== Audio-Engine (alles synthetisiert) =================== */
 const A = { ctx: null };
@@ -1081,6 +1103,7 @@ const GL_LENS_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform vec4 uR; uniform vec3 uP; uniform float uDpr; uniform sampler2D uBg; uniform vec3 uGlowC; uniform float uLight;
 uniform vec4 uW;    // Welle: Ursprung relativ zur Mitte (xy), Radius der Front (z), Stärke (w)
+uniform vec4 uGlass; uniform float uTint;   // Regler: Lichtbrechung, Milchglas, Regenbogen, Glanz; Färbung
 uniform vec4 uClip; // Scrollbereich (links, oben, rechts, unten): außerhalb kein Glas, am Rand 14 px Verlauf
 // Index 0 ist dieses Glas, danach die Nachbarn, mit denen es verschmelzen kann.
 uniform vec4 uNR[8];  // Mitte, halbe Größe
@@ -1154,7 +1177,7 @@ void main(){
   vec2 tilt = n2 * k + dome * x + rp / max(rr, 1.) * wave * smoothstep(0., .4, x);
   vec3 N = normalize(vec3(tilt, sqrt(max(1. - k * k, 0.)) + .015));
 
-  float T = B * 1.6 * (1. - .5 * bf), lim = B * 2.6;   // im Hals weichere Brechung
+  float T = B * 1.6 * (1. - .5 * bf) * uGlass.x, lim = B * 2.6;   // im Hals weichere Brechung; Regler Lichtbrechung
   // Spektrale Dispersion: jede Wellenlänge bricht anders (Rot schwach, Violett stark). Auf gleichmäßigen Flächen
   // ergeben sie zusammen wieder Weiß, an Kanten im Bild fächern sie zum Regenbogen auf.
   vec3 SPW = vec3(0.);
@@ -1164,6 +1187,7 @@ void main(){
   // Fächer höchstens 8 px breit: sonst werden die 7 Wellenlängen zu 7 versetzten Kopien (Treppenstufen) statt Verlauf
   vec2 oc = (o0 + o1) * .5, od = (o1 - o0) * .5; float sl = length(od) * 2.;
   if (sl > 8. * uDpr) od *= 8. * uDpr / sl;
+  od *= uGlass.z;   // Regler Regenbogen
   o0 = oc - od; o1 = oc + od;
   if (length(o1 - o0) < .75){ refr = bgAt(vP + (o0 + o1) * .5); }   // innen: Farben fallen zusammen, eine Abtastung reicht
   else {
@@ -1171,12 +1195,18 @@ void main(){
     for (int i = 0; i < NW; i++){ float t = float(i) / float(NW - 1); refr += bgAt(vP + mix(o0, o1, t)) * spec(t); }
     refr /= SPW;
   }
+  if (uGlass.y > .01){   // Regler Milchglas: Hintergrund weichzeichnen und leicht milchig machen
+    vec2 c0 = (o0 + o1) * .5; float rb = (6. + 22. * uGlass.y) * uDpr; vec3 acc = vec3(0.);
+    for (int i = 0; i < 8; i++){ float an = float(i) * .7854; vec2 dd = vec2(cos(an), sin(an)) * rb; acc += bgAt(vP + c0 + dd) + bgAt(vP + c0 + dd * .45); }
+    refr = mix(refr, acc / 16., min(1., uGlass.y * 1.4));
+    refr = mix(refr, vec3(1.), .14 * uGlass.y * (1. - uLight));
+  }
   float l = dot(refr, vec3(.299, .587, .114));
   refr = mix(vec3(l), refr, 1.2) * mix(1.05, 1., uLight) + .015 * (1. - uLight);   // auf hellem Grund nicht aufhellen, sonst grell
 
   float F = pow(1. - N.z, 3.);
   vec3 refl = bgAt(vP + n2 * (B * 2.2 + depth)) * mix(1.25, .97, uLight) + vec3(.55, .6, .7) * smoothstep(.2, -.9, n2.y) * .5 * (1. - uLight);
-  vec3 col = mix(refr, refl, F * mix(.8, .5, uLight) * (1. - .9 * bf));   // dünner Hals spiegelt kaum
+  vec3 col = mix(refr, refl, min(1., F * mix(.8, .5, uLight) * (1. - .9 * bf) * uGlass.w));   // dünner Hals spiegelt kaum
 
   vec2 L = normalize(vec2(-.6, -.8));
   float up = max(dot(n2, L), 0.), dn = max(dot(n2, -L), 0.);
@@ -1188,15 +1218,16 @@ void main(){
   }
   ring /= SPW;
   float lit = 1. - bf;   // Licht im Hals dämpfen, sonst wirkt die Brücke grell
-  col += ring * lit * (pow(up, 2.5) * 1.15 + pow(dn, 3.) * .45);
+  col += ring * lit * uGlass.w * (pow(up, 2.5) * 1.15 + pow(dn, 3.) * .45);
   col += refr * smoothstep(.02, .2, x) * (1. - smoothstep(.25, .65, x)) * pow(dn, 1.5) * 1.1 * lit;
   vec3 H = normalize(normalize(vec3(-.45, -.65, .6)) + vec3(0., 0., 1.));
-  col += pow(max(dot(N, H), 0.), 120.) * 1.3 * lit;
+  col += pow(max(dot(N, H), 0.), 120.) * 1.3 * lit * uGlass.w;
 
   for (int i = 0; i < uNN; i++){   // Leuchten fließt auch durch die Brücke ins Nachbarglas
     float gd = length(vP - uNG[i].xy) / max(uNR[i].z, uNR[i].w);
     col += uGlowC * uNG[i].z * (exp(-gd * gd * 3.) * 1.1 + .15 * (1. - smoothstep(-12. * uDpr, 12. * uDpr, sdN(vP, i))));
   }
+  col = mix(col, col * .5 + uGlowC * .45, uTint * .7);   // Regler Färbung: Glas in der Akzentfarbe
   col *= 1. - uLight * .14 * pow(1. - x, 2.) * (1. - bf);   // heller Grund: Glas bekommt am Rand etwas Tiefe statt zu verschwinden
   col = mix(bgAt(vP), col, smoothstep(0., .12, x));   // Rand fließt in den Hintergrund
   o = vec4(col, cov * uP.z * clipA);
@@ -1213,14 +1244,15 @@ const THEMES = {
   aurora:    { name: 'Aurora',          bg: 5, glow: [.3, 1, .65],  sw: 'linear-gradient(180deg,#020510 10%,#9b5cff 45%,#3dffa0 75%,#020510)' },
   mono:      { name: 'Mono Rot',        bg: 1, glow: [1, .23, .28], sw: 'radial-gradient(circle,#ff3b47 0 30%,transparent 34%),linear-gradient(135deg,#f4f4f4 50%,#0d0d0d 50%)' }
 };
-const THEME_GL = { bg: 0, glow: THEMES.color.glow, light: 0 };   // was der Shader gerade ansteuern soll
+const THEME_GL = { bg: 0, glow: THEMES.color.glow, light: 0 };
+const GL_SET = { refr: 1, frost: 0, disp: 1, gloss: 1, tint: 0 };   // Glas-Regler, wie der Shader sie liest   // was der Shader gerade ansteuern soll
 
 const WAVES = false;   // Oberflächen-Welle bei Berührung: testweise aus
 // Tropfen-Bindung (CSS-px): Brücke bildet sich erst bei FORM Abstand, hält dann wie ein zäher Faden und reißt bei BREAK.
 // UNBEWEGLICH: verformbar (Delle unter dem Finger, Aufquellen, Nachwackeln), aber das Glas wandert nicht mit dem Finger.
 // Selbst gezogen bildet es keine Glasfäden; zieht man ein anderes Glas heran, darf es sich verbinden.
 // "Das Teil unbeweglich" = hier einen Selektor ergänzen.
-const FIXED = ['.wrap', '.canvasbox'];
+const FIXED = ['.wrap', '.canvasbox', '.gs-track'];
 const MERGE = 10, FORM = 2, BREAK = 14, ATTR = 10;   // ATTR: ab hier lehnt sich der Nachbar einem gezogenen Tropfen entgegen
 const BA = new Float32Array(16), BR = new Float32Array(16);
 const NR = new Float32Array(32), NJ = new Float32Array(32), NQ = new Float32Array(32), NG = new Float32Array(32);
@@ -1244,7 +1276,7 @@ function initGL(){
     return p;
   };
   const pBg = prog(GL_FULL_VS, GL_BG_FS, ['uRes', 'uPar', 'uT', 'uHot', 'uTA', 'uTB', 'uTF', 'uGlow']);
-  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uW', 'uM', 'uNR[0]', 'uNJ[0]', 'uNQ[0]', 'uNG[0]', 'uNN', 'uK', 'uSelf', 'uBA[0]', 'uBR[0]', 'uNB', 'uGlowC', 'uLight', 'uClip']);
+  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uW', 'uM', 'uNR[0]', 'uNJ[0]', 'uNQ[0]', 'uNG[0]', 'uNN', 'uK', 'uSelf', 'uBA[0]', 'uBR[0]', 'uNB', 'uGlowC', 'uLight', 'uClip', 'uGlass', 'uTint']);
   if (!pBg || !pLens) return;
 
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
@@ -1260,7 +1292,7 @@ function initGL(){
   const bonds = new Map();   // Paar -> { g: Dicke des Fadens 0..1 (Feder), v, dying }
   const lenses = $$('.glass, .ind').map((el, id) => ({ id,
     el, view: el.closest('.view')?.id || null, screen: el.closest('.screen')?.id || null, r: null,
-    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind'), kids: el.matches('.wrap') ? [...el.children] : null, clip: el.parentElement.closest('.view, .home'),
+    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind, .gs-track'), kids: el.matches('.wrap') ? [...el.children] : null, clip: el.parentElement.closest('.view, .home, .gsets'),
     dx: 0, dy: 0, vx: 0, vy: 0, s: 0, sv: 0, ax: 0, ay: 0,
     grab: null, p0x: 0, p0y: 0, px: 0, py: 0, pt: 0, fvx: 0, fvy: 0, rip: -1e9, rx: 0, ry: 0, cdx: 0, cdy: 0, g: 0
   }));
@@ -1379,6 +1411,7 @@ function initGL(){
     gl.useProgram(pLens);
     gl.uniform2f(pLens.u.uRes, cv.width, cv.height); gl.uniform1f(pLens.u.uDpr, dpr); gl.uniform1i(pLens.u.uBg, 0);
     gl.uniform3f(pLens.u.uGlowC, glow[0], glow[1], glow[2]); gl.uniform1f(pLens.u.uLight, light);
+    gl.uniform4f(pLens.u.uGlass, GL_SET.refr, GL_SET.frost, GL_SET.disp, GL_SET.gloss); gl.uniform1f(pLens.u.uTint, GL_SET.tint);
     gl.uniform1f(pLens.u.uK, 10 * dpr);   // nur gebundene Tropfen sind gruppiert: füllt die Spalten neben der Kontaktstelle als Meniskus
     let k = Math.min(1, Math.max(0, (now - VF.t0) / 380)); k = k * k * (3 - 2 * k);
     let k2 = Math.min(1, Math.max(0, (now - SF.t0) / 380)); k2 = k2 * k2 * (3 - 2 * k2);
@@ -1393,7 +1426,7 @@ function initGL(){
       if (r.width < 2 || r.height < 2) continue;
       const hw = r.width / 2, hh = r.height / 2;
       L.atx = L.aty = 0;
-      const it = { L, r, a, hw, hh, cx: r.left + hw, cy: r.top + hh, solo: L.el.matches('.ind, #picker'), bonded: false };
+      const it = { L, r, a, hw, hh, cx: r.left + hw, cy: r.top + hh, solo: L.el.matches('.ind, #picker, .gs-thumb'), bonded: false };
       it.p = it; items.push(it);
     }
     const find = x => { while (x.p !== x) x = x.p = x.p.p; return x; };
@@ -1504,7 +1537,8 @@ function initGL(){
 /* =================== Übersicht (Startbildschirm) ===================
    Raster 3 x 6. Jede App ist eine Kachel; freie Plätze sind gedämpftes Glas für alles, was noch kommt. */
 const APPS = [
-  { id: 'satisfying', name: 'Satisfying', icon: '<circle cx="9.5" cy="10" r="5.5"/><circle cx="16.8" cy="15.8" r="3.6"/><circle cx="16.6" cy="5.8" r="1.7"/>' }
+  { id: 'satisfying', name: 'Satisfying', icon: '<circle cx="9.5" cy="10" r="5.5"/><circle cx="16.8" cy="15.8" r="3.6"/><circle cx="16.6" cy="5.8" r="1.7"/>' },
+  { id: 'glass', name: 'Glas', icon: '<path d="M12 3.5c3.2 4 5.5 7.1 5.5 10a5.5 5.5 0 0 1-11 0c0-2.9 2.3-6 5.5-10z"/><path d="M9.6 14.2a2.6 2.6 0 0 0 2.4 2.4"/>' }
 ];
 const SF = { cur: 's-home', prev: null, t0: -1e9 };   // Bildschirmwechsel: Glas blendet mit dem Bildschirm
 const homeEl = $('#home'), screensEl = $('.screens'), roK = $('.ro-wrap .k');
@@ -1535,7 +1569,8 @@ function go(id, from, silent){
   $$('.screen').forEach(e => { e.classList.toggle('on', e === el); e.inert = e !== el; });   // inaktiv: keine Tipps, kein Fokus
   S.screen = id; document.body.dataset.screen = id;
   if (id === 'satisfying'){ roK.textContent = 'Impuls'; readout('Bereit', '0 Hz'); if (S.tab === 'sparks') startSparks(); }
-  else { stopSparks(); roK.textContent = 'Start'; readout('Übersicht', clock()); }
+  else if (id === 'home'){ stopSparks(); roK.textContent = 'Start'; readout('Übersicht', clock()); }
+  else { stopSparks(); roK.textContent = APPS.find(a => a.id === id).name; readout('Einstellen', 'Regler ziehen'); }
   if (!silent){ tone({ f: id === 'home' ? 640 : 420, f2: id === 'home' ? 420 : 680, t: .12, v: .07, send: .3 }); buzz(10); }
 }
 // Adresse #satisfying: die Zurück-Geste des Handys führt zur Übersicht
@@ -1554,8 +1589,50 @@ addEventListener('hashchange', () => {
 });
 $('#back').addEventListener('click', () => navigate('home'));
 
+/* =================== Modul Glas: Regler für das Glas überall =================== */
+const GSL = [
+  { k: 'refr',  name: 'Lichtbrechung', def: 50, map: v => v / 50 },
+  { k: 'frost', name: 'Milchglas',     def: 0,  map: v => v / 100 },
+  { k: 'disp',  name: 'Regenbogen',    def: 50, map: v => v / 50 },
+  { k: 'gloss', name: 'Glanz',         def: 50, map: v => v / 50 },
+  { k: 'tint',  name: 'Färbung',       def: 0,  map: v => v / 100 }
+];
+const gsets = $('#gsets'), gsUI = {};
+GSL.forEach(d => {
+  const w = document.createElement('div'); w.className = 'gs';
+  w.innerHTML = `<div class="gs-head"><span>${d.name}</span><b>0</b></div>
+    <div class="gs-track glass"><span class="gs-fill"></span><span class="gs-thumb glass"></span>
+    <input type="range" min="0" max="100" step="1" aria-label="${d.name}"><span class="gs-focus"></span></div>`;
+  gsets.insertBefore(w, $('#greset'));
+  const inp = w.querySelector('input');
+  inp.addEventListener('input', () => setGlass(d.k, +inp.value));
+  gsUI[d.k] = { inp, val: w.querySelector('b'), track: w.querySelector('.gs-track'), last: -1 };
+});
+function setGlass(k, v, silent){
+  const d = GSL.find(g => g.k === k), u = gsUI[k];
+  S.glass[k] = v; GL_SET[k] = d.map(v);
+  u.inp.value = v; u.val.textContent = v + ' %'; u.track.style.setProperty('--v', v / 100);
+  if (!silent){
+    readout(d.name, v + ' %');
+    const step = Math.round(v / 5);
+    if (step !== u.last){ tone({ f: 600 + v * 6, t: .025, v: .04, send: .1 }); buzz(3); }   // Tick alle 5 %
+    u.last = step;
+    try { localStorage.setItem('druckpunkt.glass', JSON.stringify(S.glass)); } catch (_) {}
+  } else u.last = Math.round(v / 5);
+}
+function loadGlass(saved){
+  let ls = null; try { ls = JSON.parse(localStorage.getItem('druckpunkt.glass')); } catch (_) {}
+  S.glass = Object.assign({}, ...[Object.fromEntries(GSL.map(d => [d.k, d.def])), ls || {}, saved || {}]);
+  GSL.forEach(d => setGlass(d.k, Math.max(0, Math.min(100, +S.glass[d.k] || 0)), true));
+}
+$('#greset').addEventListener('click', () => {
+  GSL.forEach(d => setGlass(d.k, d.def, true));
+  try { localStorage.setItem('druckpunkt.glass', JSON.stringify(S.glass)); } catch (_) {}
+  readout('Glas', 'zurückgesetzt'); tone({ f: 520, f2: 380, t: .12, v: .07, send: .3 }); buzz(10);
+});
+
 // Scrollbereiche markieren, sobald ihr Inhalt nicht mehr hineinpasst (Größenänderung, neue Inhalte)
-const SCROLLERS = $$('.view, .home');
+const SCROLLERS = $$('.view, .home, .gsets');
 function markScroll(){ SCROLLERS.forEach(c => c.classList.toggle('scrolly', c.scrollHeight > c.clientHeight + 1)); }
 const scrollRO = new ResizeObserver(markScroll);
 SCROLLERS.forEach(c => { scrollRO.observe(c); if (c.firstElementChild) scrollRO.observe(c.firstElementChild); });
@@ -1616,12 +1693,12 @@ function start(saved){
   syncCount();
   ang = -135 + S.knob * 10; renderDial();
   setSwitch('glow', S.glow, true); setSwitch('haptic', S.haptic, true); setSwitch('rain', false, true);
-  renderSnd(); setTheme(S.theme || 'color', true);
+  renderSnd(); setTheme(S.theme || 'color', true); loadGlass(saved && saved.glass);
   show(S.tab || 'keys', true);
   go(location.hash.slice(1) || 'home', null, true);   // Start immer in der Übersicht, außer die Adresse nennt ein Modul
   initGL();
 }
-window.claude?.hot?.snapshot?.(() => ({ tab: S.tab, popped: S.popped, knob: S.knob, glow: S.glow, haptic: S.haptic, sound: S.sound, theme: S.theme }));
+window.claude?.hot?.snapshot?.(() => ({ tab: S.tab, popped: S.popped, knob: S.knob, glow: S.glow, haptic: S.haptic, sound: S.sound, theme: S.theme, glass: S.glass }));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? null);
 })();
 </script>
