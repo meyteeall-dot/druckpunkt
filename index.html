@@ -909,6 +909,9 @@ float box(vec2 p){
   return d;
 }
 vec3 bgAt(vec2 p){ return texture(uBg, vec2(p.x / uRes.x, 1. - p.y / uRes.y)).rgb; }
+// Spektrum: Gewicht einer Wellenlänge t (0 = Rot … 1 = Violett) je Farbkanal; 7 Stützstellen addieren sich zu Weiß
+vec3 spec(float t){ return clamp(1.5 - abs(t - vec3(.1, .45, .8)) * 4., 0., 1.); }
+const int NW = 7;
 vec2 bend(vec3 N, float ior, float T, float lim){
   vec3 r = refract(vec3(0., 0., -1.), N, 1. / ior);
   vec2 off = r.xy / max(-r.z, .2) * T;
@@ -946,9 +949,22 @@ void main(){
   vec3 N = normalize(vec3(tilt, sqrt(max(1. - k * k, 0.)) + .015));
 
   float T = B * 1.6 * (1. - .5 * bf), lim = B * 2.6;   // im Hals weichere Brechung
-  vec3 refr = vec3(bgAt(vP + bend(N, 1.40, T, lim)).r,
-                   bgAt(vP + bend(N, 1.50, T, lim)).g,
-                   bgAt(vP + bend(N, 1.62, T, lim)).b);
+  // Spektrale Dispersion: jede Wellenlänge bricht anders (Rot schwach, Violett stark). Auf gleichmäßigen Flächen
+  // ergeben sie zusammen wieder Weiß, an Kanten im Bild fächern sie zum Regenbogen auf.
+  vec3 SPW = vec3(0.);
+  for (int i = 0; i < NW; i++) SPW += spec(float(i) / float(NW - 1));
+  vec3 refr;
+  vec2 o0 = bend(N, 1.34, T, lim), o1 = bend(N, 1.72, T, lim);
+  // Fächer höchstens 8 px breit: sonst werden die 7 Wellenlängen zu 7 versetzten Kopien (Treppenstufen) statt Verlauf
+  vec2 oc = (o0 + o1) * .5, od = (o1 - o0) * .5; float sl = length(od) * 2.;
+  if (sl > 8. * uDpr) od *= 8. * uDpr / sl;
+  o0 = oc - od; o1 = oc + od;
+  if (length(o1 - o0) < .75){ refr = bgAt(vP + (o0 + o1) * .5); }   // innen: Farben fallen zusammen, eine Abtastung reicht
+  else {
+    refr = vec3(0.);
+    for (int i = 0; i < NW; i++){ float t = float(i) / float(NW - 1); refr += bgAt(vP + mix(o0, o1, t)) * spec(t); }
+    refr /= SPW;
+  }
   float l = dot(refr, vec3(.299, .587, .114));
   refr = mix(vec3(l), refr, 1.2) * 1.05 + .015;
 
@@ -958,7 +974,13 @@ void main(){
 
   vec2 L = normalize(vec2(-.6, -.8));
   float up = max(dot(n2, L), 0.), dn = max(dot(n2, -L), 0.);
-  float ring = smoothstep(.10, .18, x) * (1. - smoothstep(.22, .36, x));
+  // Lichtring spektral zerlegt: jede Wellenlänge sitzt etwas anders, weißes Licht bekommt Regenbogensäume
+  vec3 ring = vec3(0.);
+  for (int i = 0; i < NW; i++){
+    float t = float(i) / float(NW - 1), xs = x + (t - .5) * .09;
+    ring += spec(t) * smoothstep(.10, .18, xs) * (1. - smoothstep(.22, .36, xs));
+  }
+  ring /= SPW;
   float lit = 1. - bf;   // Licht im Hals dämpfen, sonst wirkt die Brücke grell
   col += ring * lit * (pow(up, 2.5) * 1.15 + pow(dn, 3.) * .45);
   col += refr * smoothstep(.02, .2, x) * (1. - smoothstep(.25, .65, x)) * pow(dn, 1.5) * 1.1 * lit;
@@ -1046,7 +1068,7 @@ function initGL(){
     const cw = cv.clientWidth, ch = cv.clientHeight;
     if (cw === w && ch === h) return;
     w = cw; h = ch; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    bw = Math.max(1, Math.ceil(cv.width / 8)); bh = Math.max(1, Math.ceil(cv.height / 8));
+    bw = Math.max(1, Math.ceil(cv.width / 4)); bh = Math.max(1, Math.ceil(cv.height / 4));   // 1/4: schärfere Regenbogensäume
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, bw, bh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
