@@ -1446,7 +1446,7 @@ const swatches = Object.entries(THEMES).map(([id, t]) => {
   const b = document.createElement('button');
   b.className = 'swatch'; b.dataset.t = id; b.style.background = t.sw;
   b.setAttribute('role', 'option'); b.setAttribute('aria-label', t.name);
-  b.addEventListener('click', () => { if (S.theme !== id) setTheme(id); });   // Schublade bleibt offen: Welten vergleichen
+  b.addEventListener('click', () => { if (S.theme !== id) setTheme(id); setTimeout(() => togglePicker(false), 320); });   // kurz den Ring zeigen, dann zurück in den Knopf
   picker.firstElementChild.appendChild(b); return b;
 });
 function setTheme(t, silent){
