@@ -1548,7 +1548,10 @@ function navigate(id, from){
   }
   else { go(id, from); location.hash = id; ownEntry = true; }
 }
-addEventListener('hashchange', () => (location.hash || (ownEntry = false), go(location.hash.slice(1) || 'home', document.querySelector(`.tile[data-app="${location.hash.slice(1)}"]`)));
+addEventListener('hashchange', () => {
+  if (!location.hash) ownEntry = false;
+  go(location.hash.slice(1) || 'home', document.querySelector(`.tile[data-app="${location.hash.slice(1)}"]`));
+});
 $('#back').addEventListener('click', () => navigate('home'));
 
 // Scrollbereiche markieren, sobald ihr Inhalt nicht mehr hineinpasst (Größenänderung, neue Inhalte)
