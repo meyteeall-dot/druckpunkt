@@ -104,15 +104,15 @@ body.glow .aura.hot{opacity:1}
 .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);
   box-shadow:0 0 10px var(--accent),0 0 22px rgba(var(--acc),.6);animation:breathe 3.2s ease-in-out infinite}
 @keyframes breathe{50%{opacity:.45;box-shadow:0 0 4px var(--accent)}}
-.word{font-family:var(--f-display);font-weight:800;font-size:20px;letter-spacing:-.02em}
+.word{font-family:var(--f-display);font-weight:800;font-size:19px;letter-spacing:-.02em}
 .word i{font-style:normal;color:var(--accent)}
-.iconbtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+.iconbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;
   transition:transform .6s var(--spring)}
 .iconbtn:active{transform:scale(.88);transition-duration:.1s}
 .iconbtn svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .iconbtn.off svg{stroke:var(--muted)}
 .iconbtn svg .fill{fill:var(--ink);stroke:none}
-.tools{display:flex;gap:10px}
+.tools{display:flex;gap:8px}
 /* Farbwelten: Akzent, Schrift und Schatten je Welt; der Hintergrund kommt aus dem Shader */
 .word,.cap,.dval{text-shadow:var(--tshadow)}
 body[data-theme=bw]{--acc:255,255,255;--accent:#e9edf5;--accent-hot:#fff;--muted:#a7aab1;--tshadow:0 1px 6px rgba(0,0,0,.75)}
@@ -136,7 +136,7 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
 .picker.show{visibility:visible}
 .picker-row{position:absolute;inset:0;display:flex;justify-content:space-evenly;align-items:center;opacity:0;transition:opacity .12s}
 .picker.open .picker-row{opacity:1;transition:opacity .25s .3s}   /* Farbpunkte erst, wenn die Leiste angekommen ist */
-#theme[data-hide]{visibility:hidden}
+#theme[data-hide],#glassbtn[data-hide]{visibility:hidden}
 .swatch{width:26px;height:26px;border-radius:50%;padding:0;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.3);
   outline:2px solid transparent;outline-offset:3px;
   transition:outline-color .3s,outline-offset .45s var(--spring),transform .45s var(--spring),box-shadow .3s}
@@ -164,16 +164,21 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
 .tile svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .tile .ti{filter:drop-shadow(0 0 8px rgba(var(--acc),.45))}
 #back{width:0;opacity:0;margin-right:-10px;overflow:hidden;transition:width .5s var(--spring),opacity .25s,margin-right .5s var(--spring)}
-body:not([data-screen=home]) #back{width:44px;opacity:1;margin-right:0}   /* Zurück-Knopf wächst als Tropfen heraus */
+body:not([data-screen=home]) #back{width:40px;opacity:1;margin-right:0}
+body:not([data-screen=home]) .brand .dot{display:none}   /* Platz für den Zurück-Knopf */   /* Zurück-Knopf wächst als Tropfen heraus */
 .view{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:14px;
   overflow:auto;opacity:0;transform:translateY(18px) scale(.96);pointer-events:none;
   transition:opacity .35s ease,transform .65s var(--spring)}
 .view.on{opacity:1;transform:none;pointer-events:auto}
 .view > .inner{margin:auto 0;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
-/* Modul Glas: Vorschau und gläserne Schieberegler (Bahn unbeweglich, Knopf als eigenes Glas, natives Range-Feld darüber für Finger und Tastatur) */
-.gsets{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:18px;padding:2px 2px 12px}
-.gprev{flex:none;height:112px;border-radius:30px;display:flex;align-items:center;justify-content:center;gap:12px;font-weight:700;font-size:15px;color:var(--ink)}
-.gprev svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 8px rgba(var(--acc),.45))}
+/* Glas-Panel: der Regler-Knopf verwandelt sich in ein Panel unter der Impuls-Leiste, von jedem Bildschirm aus.
+   Gläserne Schieberegler (Bahn unbeweglich, Knopf eigenes Glas, natives Range-Feld darüber für Finger und Tastatur). */
+.gpanel{position:absolute;z-index:7;left:16px;right:16px;top:0;border-radius:30px;padding:16px 18px 14px;
+  display:flex;flex-direction:column;gap:14px;transform-origin:0 0;visibility:hidden}
+.gpanel.show{visibility:visible}
+.gpanel > *{opacity:0;transition:opacity .12s}
+.gpanel.open > *{opacity:1;transition:opacity .25s .3s}   /* Inhalt erst, wenn das Panel angekommen ist */
+.screens.under-panel{-webkit-mask-image:linear-gradient(transparent var(--gpcut),#000 calc(var(--gpcut) + 28px));mask-image:linear-gradient(transparent var(--gpcut),#000 calc(var(--gpcut) + 28px))}
 .gs{flex:none;display:flex;flex-direction:column;gap:9px}
 .gs-head{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .gs-head b{color:var(--ink);font-size:13px;letter-spacing:0;font-variant-numeric:tabular-nums}
@@ -183,10 +188,10 @@ body:not([data-screen=home]) #back{width:44px;opacity:1;margin-right:0}   /* Zur
 .gs-thumb{position:absolute;top:4px;width:28px;height:28px;border-radius:50%;left:calc(4px + (100% - 36px) * var(--v));pointer-events:none}
 .gs input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;touch-action:none}
 .gs input:focus-visible + .gs-focus{outline:2px solid var(--accent);outline-offset:3px;position:absolute;inset:0;border-radius:999px}
-.gsets .pill{align-self:center;flex:none}
+.gpanel .pill{align-self:center;flex:none}
 /* Nur wenn ein Bereich wirklich scrollt: Inhalt läuft an Ober- und Unterkante auf 14 px weich aus, genau wie sein Glas */
 .scrolly{-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent)}
-.view.scrolly,.home.scrolly,.gsets.scrolly{padding-top:14px;padding-bottom:14px}
+.view.scrolly,.home.scrolly{padding-top:14px;padding-bottom:14px}
 .cap{font-size:12.5px;color:var(--muted);text-align:center;max-width:32ch;line-height:1.5}
 .cap b{color:var(--ink);font-weight:700}
 
@@ -326,6 +331,9 @@ body:not([data-screen=home]) #back{width:44px;opacity:1;margin-right:0}   /* Zur
   <header class="top">
     <div class="brand"><button id="back" class="iconbtn glass" aria-label="Zur Übersicht"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button><span class="dot"></span><span class="word">Druck<i>·</i>punkt</span></div>
     <div class="tools">
+      <button id="glassbtn" class="iconbtn glass" aria-label="Glas einstellen" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>
+      </button>
       <button id="theme" class="iconbtn glass" aria-label="Farbwelt wählen" aria-expanded="false">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path class="fill" d="M12 4a8 8 0 0 1 0 16z"/></svg>
       </button>
@@ -399,14 +407,11 @@ body:not([data-screen=home]) #back{width:44px;opacity:1;margin-right:0}   /* Zur
     <button class="tab" role="tab" aria-selected="false" data-t="sparks"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Funken</button>
   </nav>
   </section>
+  </div>
 
-  <!-- Modul: Glas (Regler werden per Skript erzeugt) -->
-  <section class="screen" id="s-glass" aria-label="Glas" inert>
-    <div class="gsets" id="gsets">
-      <div class="gprev glass" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5c3.2 4 5.5 7.1 5.5 10a5.5 5.5 0 0 1-11 0c0-2.9 2.3-6 5.5-10z"/></svg>Vorschau</div>
-      <button class="pill glass" id="greset">Zurücksetzen</button>
-    </div>
-  </section>
+  <!-- Glas-Panel (Regler werden per Skript erzeugt) -->
+  <div class="gpanel glass" id="gpanel" role="dialog" aria-label="Glas einstellen" data-hide="1" inert>
+    <button class="pill glass" id="greset">Zurücksetzen</button>
   </div>
 </div>
 
@@ -1252,7 +1257,7 @@ const WAVES = false;   // Oberflächen-Welle bei Berührung: testweise aus
 // UNBEWEGLICH: verformbar (Delle unter dem Finger, Aufquellen, Nachwackeln), aber das Glas wandert nicht mit dem Finger.
 // Selbst gezogen bildet es keine Glasfäden; zieht man ein anderes Glas heran, darf es sich verbinden.
 // "Das Teil unbeweglich" = hier einen Selektor ergänzen.
-const FIXED = ['.wrap', '.canvasbox', '.gs-track'];
+const FIXED = ['.wrap', '.canvasbox', '.gs-track', '#gpanel'];
 const MERGE = 10, FORM = 2, BREAK = 14, ATTR = 10;   // ATTR: ab hier lehnt sich der Nachbar einem gezogenen Tropfen entgegen
 const BA = new Float32Array(16), BR = new Float32Array(16);
 const NR = new Float32Array(32), NJ = new Float32Array(32), NQ = new Float32Array(32), NG = new Float32Array(32);
@@ -1292,7 +1297,7 @@ function initGL(){
   const bonds = new Map();   // Paar -> { g: Dicke des Fadens 0..1 (Feder), v, dying }
   const lenses = $$('.glass, .ind').map((el, id) => ({ id,
     el, view: el.closest('.view')?.id || null, screen: el.closest('.screen')?.id || null, r: null,
-    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind, .gs-track'), kids: el.matches('.wrap') ? [...el.children] : null, clip: el.parentElement.closest('.view, .home, .gsets'),
+    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind, .gs-track'), kids: el.matches('.wrap') ? [...el.children] : null, clip: el.parentElement.closest('.view, .home'),
     dx: 0, dy: 0, vx: 0, vy: 0, s: 0, sv: 0, ax: 0, ay: 0,
     grab: null, p0x: 0, p0y: 0, px: 0, py: 0, pt: 0, fvx: 0, fvy: 0, rip: -1e9, rx: 0, ry: 0, cdx: 0, cdy: 0, g: 0
   }));
@@ -1426,7 +1431,7 @@ function initGL(){
       if (r.width < 2 || r.height < 2) continue;
       const hw = r.width / 2, hh = r.height / 2;
       L.atx = L.aty = 0;
-      const it = { L, r, a, hw, hh, cx: r.left + hw, cy: r.top + hh, solo: L.el.matches('.ind, #picker, .gs-thumb'), bonded: false };
+      const it = { L, r, a, hw, hh, cx: r.left + hw, cy: r.top + hh, solo: L.el.matches('.ind, #picker, .gs-thumb, #gpanel'), bonded: false };
       it.p = it; items.push(it);
     }
     const find = x => { while (x.p !== x) x = x.p = x.p.p; return x; };
@@ -1537,8 +1542,7 @@ function initGL(){
 /* =================== Übersicht (Startbildschirm) ===================
    Raster 3 x 6. Jede App ist eine Kachel; freie Plätze sind gedämpftes Glas für alles, was noch kommt. */
 const APPS = [
-  { id: 'satisfying', name: 'Satisfying', icon: '<circle cx="9.5" cy="10" r="5.5"/><circle cx="16.8" cy="15.8" r="3.6"/><circle cx="16.6" cy="5.8" r="1.7"/>' },
-  { id: 'glass', name: 'Glas', icon: '<path d="M12 3.5c3.2 4 5.5 7.1 5.5 10a5.5 5.5 0 0 1-11 0c0-2.9 2.3-6 5.5-10z"/><path d="M9.6 14.2a2.6 2.6 0 0 0 2.4 2.4"/>' }
+  { id: 'satisfying', name: 'Satisfying', icon: '<circle cx="9.5" cy="10" r="5.5"/><circle cx="16.8" cy="15.8" r="3.6"/><circle cx="16.6" cy="5.8" r="1.7"/>' }
 ];
 const SF = { cur: 's-home', prev: null, t0: -1e9 };   // Bildschirmwechsel: Glas blendet mit dem Bildschirm
 const homeEl = $('#home'), screensEl = $('.screens'), roK = $('.ro-wrap .k');
@@ -1597,13 +1601,13 @@ const GSL = [
   { k: 'gloss', name: 'Glanz',         def: 50, map: v => v / 50 },
   { k: 'tint',  name: 'Färbung',       def: 0,  map: v => v / 100 }
 ];
-const gsets = $('#gsets'), gsUI = {};
+const gpanel = $('#gpanel'), gsUI = {};
 GSL.forEach(d => {
   const w = document.createElement('div'); w.className = 'gs';
   w.innerHTML = `<div class="gs-head"><span>${d.name}</span><b>0</b></div>
     <div class="gs-track glass"><span class="gs-fill"></span><span class="gs-thumb glass"></span>
     <input type="range" min="0" max="100" step="1" aria-label="${d.name}"><span class="gs-focus"></span></div>`;
-  gsets.insertBefore(w, $('#greset'));
+  gpanel.insertBefore(w, $('#greset'));
   const inp = w.querySelector('input');
   inp.addEventListener('input', () => setGlass(d.k, +inp.value));
   gsUI[d.k] = { inp, val: w.querySelector('b'), track: w.querySelector('.gs-track'), last: -1 };
@@ -1632,7 +1636,7 @@ $('#greset').addEventListener('click', () => {
 });
 
 // Scrollbereiche markieren, sobald ihr Inhalt nicht mehr hineinpasst (Größenänderung, neue Inhalte)
-const SCROLLERS = $$('.view, .home, .gsets');
+const SCROLLERS = $$('.view, .home');
 function markScroll(){ SCROLLERS.forEach(c => c.classList.toggle('scrolly', c.scrollHeight > c.clientHeight + 1)); }
 const scrollRO = new ResizeObserver(markScroll);
 SCROLLERS.forEach(c => { scrollRO.observe(c); if (c.firstElementChild) scrollRO.observe(c.firstElementChild); });
@@ -1665,26 +1669,53 @@ function setTheme(t, silent){
 // Knopf -> Leiste: die Auswahl startet exakt auf dem Rechteck des Knopfs und wächst federnd auf die Impuls-Leiste;
 // die Glaslinse folgt dem Rechteck, aus dem runden Tropfen wird die Leiste. Zurück genauso.
 const roWrap = $('.ro-wrap');
-let pickOpen = false;
-function togglePicker(open = !pickOpen){
-  if (open === pickOpen) return;
-  pickOpen = open; themeBtn.setAttribute('aria-expanded', open); picker.inert = !open;
-  const rb = themeBtn.getBoundingClientRect(), rp = roWrap.getBoundingClientRect();
-  const btn = `translate(${rb.left - rp.left}px, ${rb.top - rp.top}px) scale(${rb.width / rp.width}, ${rb.height / rp.height})`;
+// Knopf <-> Fläche: die Fläche startet exakt auf dem Rechteck des Knopfs und wächst federnd in ihre Lage; das Glas folgt
+const appEl = $('.app');
+function morph(panel, btn, open, onOpen, onClose){
+  const rb = btn.getBoundingClientRect(), ra = appEl.getBoundingClientRect();
+  const L = ra.left + panel.offsetLeft, T = ra.top + panel.offsetTop;   // Lage ohne laufende Animation
+  const from = `translate(${rb.left - L}px, ${rb.top - T}px) scale(${rb.width / panel.offsetWidth}, ${rb.height / panel.offsetHeight})`;
   const dur = RM ? 1 : open ? 620 : 380;
+  btn.setAttribute('aria-expanded', open); panel.inert = !open;
   if (open){
-    picker.classList.add('show'); delete picker.dataset.hide; themeBtn.dataset.hide = '1';
-    roWrap.classList.add('picking'); picker.classList.add('open');
-    picker.animate([{ transform: btn }, { transform: 'none' }], { duration: dur, easing: 'cubic-bezier(.2,1.2,.35,1)', fill: 'forwards' });
+    panel.classList.add('show'); delete panel.dataset.hide; btn.dataset.hide = '1'; panel.classList.add('open'); onOpen && onOpen();
+    panel.animate([{ transform: from }, { transform: 'none' }], { duration: dur, easing: 'cubic-bezier(.2,1.2,.35,1)', fill: 'forwards' });
   } else {
-    picker.classList.remove('open'); roWrap.classList.remove('picking');
-    picker.animate([{ transform: 'none' }, { transform: btn }], { duration: dur, easing: 'cubic-bezier(.55,0,.75,.35)', fill: 'forwards' })
-      .finished.then(() => { if (!pickOpen){ picker.classList.remove('show'); picker.dataset.hide = '1'; delete themeBtn.dataset.hide; } });
+    panel.classList.remove('open'); onClose && onClose();
+    panel.animate([{ transform: 'none' }, { transform: from }], { duration: dur, easing: 'cubic-bezier(.55,0,.75,.35)', fill: 'forwards' })
+      .finished.then(() => { if (panel.classList.contains('open')) return; panel.classList.remove('show'); panel.dataset.hide = '1'; delete btn.dataset.hide; });
   }
   tone({ f: open ? 600 : 700, f2: open ? 820 : 520, t: .06, v: .05, send: .2 }); buzz(5);
 }
+// Farbwelt-Leiste: liegt deckungsgleich auf der Impuls-Leiste
+let pickOpen = false;
+function togglePicker(open = !pickOpen){
+  if (open === pickOpen) return;
+  if (open) toggleGlass(false);
+  pickOpen = open;
+  morph(picker, themeBtn, open, () => roWrap.classList.add('picking'), () => roWrap.classList.remove('picking'));
+}
+// Glas-Panel: direkt unter der Impuls-Leiste, über dem aktuellen Bildschirm (Wirkung sofort dahinter sichtbar)
+const glassBtn = $('#glassbtn');
+let glassOpen = false;
+function toggleGlass(open = !glassOpen){
+  if (open === glassOpen) return;
+  if (open) togglePicker(false);
+  glassOpen = open;
+  if (open){
+    gpanel.style.top = (roWrap.offsetTop + roWrap.offsetHeight + 10) + 'px';
+    // Inhalte des Bildschirms liegen über dem Glas: hinter dem Panel ausblenden, darunter weich wieder einblenden
+    screensEl.style.setProperty('--gpcut', (gpanel.offsetTop + gpanel.offsetHeight - screensEl.offsetTop) + 'px');
+  }
+  screensEl.classList.toggle('under-panel', open);
+  morph(gpanel, glassBtn, open);
+}
 themeBtn.addEventListener('click', () => togglePicker());
-document.addEventListener('pointerdown', e => { if (pickOpen && !e.target.closest('#picker, #theme')) togglePicker(false); });
+glassBtn.addEventListener('click', () => toggleGlass());
+document.addEventListener('pointerdown', e => {
+  if (pickOpen && !e.target.closest('#picker, #theme')) togglePicker(false);
+  if (glassOpen && !e.target.closest('#gpanel, #glassbtn')) toggleGlass(false);
+});
 
 function start(saved){
   Object.assign(S, saved || {});
