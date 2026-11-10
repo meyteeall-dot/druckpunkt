@@ -189,9 +189,31 @@ body:not([data-screen=home]) .brand .dot{display:none}   /* Platz für den Zurü
 .gs input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;touch-action:none}
 .gs input:focus-visible + .gs-focus{outline:2px solid var(--accent);outline-offset:3px;position:absolute;inset:0;border-radius:999px}
 .gpanel .pill{align-self:center;flex:none}
+/* Minispiele: Auswahl als Glaskarten; Minigolf mit Spielfeld (Glas, unbeweglich), Overlay für Modi/Ergebnis, Leiste darunter */
+.games{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:150px;gap:12px;overflow:auto;padding:2px 0 6px;align-content:start}
+.gcard{border-radius:28px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:3px;padding:16px;text-align:left;color:var(--ink)}
+.gcard svg{width:36px;height:36px;margin-bottom:auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 8px rgba(var(--acc),.5))}
+.gcard b{font-size:16px;font-weight:800}
+.gcard span{font-size:12px;color:var(--muted)}
+#s-golf{gap:12px}
+.golfbox{position:relative;flex:1;min-height:0;border-radius:30px;overflow:hidden;touch-action:none}
+#golfcv{position:absolute;inset:0;width:100%;height:100%;display:block;transition:opacity .3s}
+.golfbox.dim #golfcv{opacity:.18}
+.golfov{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:22px}
+.golfov[hidden],.gsec[hidden]{display:none}
+.gsec{display:flex;flex-direction:column;gap:12px}
+.gsec h3{margin:0 0 6px;text-align:center;font-size:24px;font-weight:800;letter-spacing:-.01em;text-shadow:var(--tshadow)}
+.gsec p{margin:0;text-align:center;font-size:14px;color:var(--ink);text-shadow:var(--tshadow)}
+.gsec .gcardline{font-size:12px;color:var(--muted);line-height:1.6}
+.gsec .pill{align-self:center}
+.gmode{border-radius:24px;padding:14px 18px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;text-align:left;color:var(--ink)}
+.gmode b{font-size:16px;font-weight:800}
+.gmode span{grid-column:1;font-size:12px;color:var(--muted)}
+.gmode i{grid-row:1 / 3;grid-column:2;font-style:normal;font-size:12px;font-weight:700;color:var(--accent-hot);font-variant-numeric:tabular-nums}
+.golfbar{flex:none;display:flex;justify-content:center;gap:12px}
 /* Nur wenn ein Bereich wirklich scrollt: Inhalt läuft an Ober- und Unterkante auf 14 px weich aus, genau wie sein Glas */
 .scrolly{-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent)}
-.view.scrolly,.home.scrolly{padding-top:14px;padding-bottom:14px}
+.view.scrolly,.home.scrolly,.games.scrolly{padding-top:14px;padding-bottom:14px}
 .cap{font-size:12.5px;color:var(--muted);text-align:center;max-width:32ch;line-height:1.5}
 .cap b{color:var(--ink);font-weight:700}
 
@@ -406,6 +428,32 @@ body:not([data-screen=home]) .brand .dot{display:none}   /* Platz für den Zurü
     <button class="tab" role="tab" aria-selected="false" data-t="dial"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12l3.5-4.5"/><path d="M5 19l1.5-1.5M19 19l-1.5-1.5"/></svg>Regler</button>
     <button class="tab" role="tab" aria-selected="false" data-t="sparks"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Funken</button>
   </nav>
+  </section>
+
+  <!-- Modul: Minispiele (Karten per Skript) -->
+  <section class="screen" id="s-games" aria-label="Minispiele" inert><div class="games" id="games"></div></section>
+
+  <!-- Spiel: Minigolf -->
+  <section class="screen" id="s-golf" aria-label="Minigolf" inert>
+    <div class="golfbox glass" id="golfbox">
+      <canvas id="golfcv"></canvas>
+      <div class="golfov" id="golfov" hidden>
+        <div class="gsec" id="gmodes">
+          <h3>Minigolf</h3>
+          <button class="gmode glass" data-m="round"><b>Runde</b><span>9 Löcher, Par schlagen</span><i id="gb-round">–</i></button>
+          <button class="gmode glass" data-m="endless"><b>Endlos</b><span>3 Bälle, so weit du kommst</span><i id="gb-endless">–</i></button>
+          <button class="gmode glass" data-m="daily"><b>Tagesplatz</b><span>Jeden Tag ein fester Platz</span><i id="gb-daily">–</i></button>
+        </div>
+        <div class="gsec" id="gres" hidden>
+          <h3 id="gres-title">Runde beendet</h3>
+          <p id="gres-line"></p>
+          <p class="gcardline" id="gres-card"></p>
+          <button class="pill glass" id="gagain">Nochmal</button>
+          <button class="pill glass" id="gtomodes">Modi</button>
+        </div>
+      </div>
+    </div>
+    <div class="golfbar"><button class="pill glass" id="gmenu">Menü</button><button class="pill glass" id="gtee">Abschlag +1</button></div>
   </section>
   </div>
 
@@ -1257,7 +1305,7 @@ const WAVES = false;   // Oberflächen-Welle bei Berührung: testweise aus
 // UNBEWEGLICH: verformbar (Delle unter dem Finger, Aufquellen, Nachwackeln), aber das Glas wandert nicht mit dem Finger.
 // Selbst gezogen bildet es keine Glasfäden; zieht man ein anderes Glas heran, darf es sich verbinden.
 // "Das Teil unbeweglich" = hier einen Selektor ergänzen.
-const FIXED = ['.wrap', '.canvasbox', '.gs-track', '#gpanel'];
+const FIXED = ['.wrap', '.canvasbox', '.gs-track', '#gpanel', '.golfbox'];
 const MERGE = 10, FORM = 2, BREAK = 14, ATTR = 10;   // ATTR: ab hier lehnt sich der Nachbar einem gezogenen Tropfen entgegen
 const BA = new Float32Array(16), BR = new Float32Array(16);
 const NR = new Float32Array(32), NJ = new Float32Array(32), NQ = new Float32Array(32), NG = new Float32Array(32);
@@ -1297,7 +1345,7 @@ function initGL(){
   const bonds = new Map();   // Paar -> { g: Dicke des Fadens 0..1 (Feder), v, dying }
   const lenses = $$('.glass, .ind').map((el, id) => ({ id,
     el, view: el.closest('.view')?.id || null, screen: el.closest('.screen')?.id || null, r: null,
-    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind, .gs-track'), kids: el.matches('.wrap') ? [...el.children] : null, clip: el.parentElement.closest('.view, .home'),
+    fixed: el.matches(FIXED.join(',')), big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind, .gs-track, .golfbox'), kids: el.matches('.wrap') ? [...el.children] : null, clip: el.parentElement.closest('.view, .home, .games'),
     dx: 0, dy: 0, vx: 0, vy: 0, s: 0, sv: 0, ax: 0, ay: 0,
     grab: null, p0x: 0, p0y: 0, px: 0, py: 0, pt: 0, fvx: 0, fvy: 0, rip: -1e9, rx: 0, ry: 0, cdx: 0, cdy: 0, g: 0
   }));
@@ -1542,7 +1590,8 @@ function initGL(){
 /* =================== Übersicht (Startbildschirm) ===================
    Raster 3 x 6. Jede App ist eine Kachel; freie Plätze sind gedämpftes Glas für alles, was noch kommt. */
 const APPS = [
-  { id: 'satisfying', name: 'Satisfying', icon: '<circle cx="9.5" cy="10" r="5.5"/><circle cx="16.8" cy="15.8" r="3.6"/><circle cx="16.6" cy="5.8" r="1.7"/>' }
+  { id: 'satisfying', name: 'Satisfying', icon: '<circle cx="9.5" cy="10" r="5.5"/><circle cx="16.8" cy="15.8" r="3.6"/><circle cx="16.6" cy="5.8" r="1.7"/>' },
+  { id: 'games', name: 'Minispiele', icon: '<rect x="3" y="7" width="18" height="10.5" rx="5.25"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.3" r=".9"/><circle cx="17.8" cy="13.7" r=".9"/>' }
 ];
 const SF = { cur: 's-home', prev: null, t0: -1e9 };   // Bildschirmwechsel: Glas blendet mit dem Bildschirm
 const homeEl = $('#home'), screensEl = $('.screens'), roK = $('.ro-wrap .k');
@@ -1572,26 +1621,405 @@ function go(id, from, silent){
   SF.prev = SF.cur; SF.cur = sid; SF.t0 = silent ? -1e9 : performance.now();
   $$('.screen').forEach(e => { e.classList.toggle('on', e === el); e.inert = e !== el; });   // inaktiv: keine Tipps, kein Fokus
   S.screen = id; document.body.dataset.screen = id;
+  stopSparks(); golf.leave();
   if (id === 'satisfying'){ roK.textContent = 'Impuls'; readout('Bereit', '0 Hz'); if (S.tab === 'sparks') startSparks(); }
-  else if (id === 'home'){ stopSparks(); roK.textContent = 'Start'; readout('Übersicht', clock()); }
-  else { stopSparks(); roK.textContent = APPS.find(a => a.id === id).name; readout('Einstellen', 'Regler ziehen'); }
+  else if (id === 'home'){ roK.textContent = 'Start'; readout('Übersicht', clock()); }
+  else if (id === 'games'){ roK.textContent = 'Minispiele'; readout('Spiel wählen', GAMES.length + (GAMES.length === 1 ? ' Spiel' : ' Spiele')); }
+  else if (id === 'golf') golf.enter();
   if (!silent){ tone({ f: id === 'home' ? 640 : 420, f2: id === 'home' ? 420 : 680, t: .12, v: .07, send: .3 }); buzz(10); }
 }
-// Adresse #satisfying: die Zurück-Geste des Handys führt zur Übersicht
-// Zurück nur dann über den Verlauf, wenn die App den Eintrag selbst angelegt hat; sonst würde die Seite verlassen
-let ownEntry = false;
+// Navigation mit Ebenen (Minigolf liegt unter Minispiele). Die App merkt sich im Verlauf, wie tief sie selbst
+// geschachtelt hat: Zurück geht dann über den Verlauf, sonst direkt eine Ebene hoch. So verlässt Zurück nie die Seite.
+const PARENT = { golf: 'games' };
+const originOf = id => document.querySelector(`.tile[data-app="${id}"], .gcard[data-game="${id}"]`);
+const histDepth = () => (history.state && history.state.d) || 0;
 function navigate(id, from){
-  if (id === 'home'){
-    if (ownEntry){ ownEntry = false; history.back(); }
-    else { go('home'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
-  }
-  else { go(id, from); location.hash = id; ownEntry = true; }
+  go(id, from);
+  try { history.pushState({ d: histDepth() + 1 }, '', '#' + id); } catch (_) { location.hash = id; }
 }
-addEventListener('hashchange', () => {
-  if (!location.hash) ownEntry = false;
-  go(location.hash.slice(1) || 'home', document.querySelector(`.tile[data-app="${location.hash.slice(1)}"]`));
-});
-$('#back').addEventListener('click', () => navigate('home'));
+function goBack(){
+  const parent = PARENT[S.screen] || 'home';
+  if (histDepth() > 0){ history.back(); return; }
+  go(parent);
+  try { history.replaceState(null, '', parent === 'home' ? location.pathname + location.search : '#' + parent); } catch (_) {}
+}
+const syncRoute = () => { const id = location.hash.slice(1) || 'home'; go(id, originOf(id)); };
+addEventListener('popstate', syncRoute); addEventListener('hashchange', syncRoute);
+$('#back').addEventListener('click', goBack);
+
+/* =================== Minispiele =================== */
+const GAMES = [
+  { id: 'golf', name: 'Minigolf', sub: 'Immer neue Kurse', icon: '<circle cx="8" cy="16.5" r="2.6"/><path d="M14.5 20V4l5.5 2.6-5.5 2.6"/><path d="M4 20.5h16"/>' }
+];
+const gamesEl = $('#games');
+for (let i = 0; i < 6; i++){
+  const gm = GAMES[i], c = document.createElement('button');
+  c.className = 'gcard glass';
+  if (gm){
+    c.dataset.game = gm.id;
+    c.innerHTML = `<svg viewBox="0 0 24 24">${gm.icon}</svg><b>${gm.name}</b><span>${gm.sub}</span>`;
+    c.addEventListener('click', () => navigate(gm.id, c));
+  } else {
+    c.dataset.dim = '1'; c.innerHTML = '<b>Bald</b><span>Neues Spiel</span>';
+    c.addEventListener('click', () => { readout('Minispiele', 'bald'); tone({ f: 260, f2: 220, t: .06, v: .05, send: .2 }); buzz(4); });
+  }
+  gamesEl.appendChild(c);
+}
+
+/* =================== Minigolf ===================
+   Welt: Breite 1, Höhe A (Seitenverhältnis des Spielfelds). Jedes Loch entsteht aus einem Startwert:
+   Grundform (offen, Zickzack, Trichter, Mittelwand, Wassergraben) plus Hindernisse je nach Schwierigkeit.
+   Alles in der Akzentfarbe der Farbwelt. Schlag wie mit einer Schleuder: ziehen, zielen, loslassen. */
+const golf = (() => {
+  const box = $('#golfbox'), cv = $('#golfcv'), g = cv.getContext('2d'), ov = $('#golfov');
+  const secModes = $('#gmodes'), secRes = $('#gres');
+  let W = 1, H = 1, A = 1.4, DPR = 1, run = false, last = 0, acc = '255,138,61';
+  const BR = .021, VMAX = 2.7, MAXS = 10, PULL = .38;   // Ballradius, Höchsttempo (Breiten/s), Schlaglimit, Zugweg für volle Kraft
+  const st = { mode: null, n: 0, holes: 9, seed: 1, lives: 3, card: [], c: null, b: null, strokes: 0, aim: null, busy: false, lastPos: null, trail: [], t: 0 };
+  let best = {}; try { best = JSON.parse(localStorage.getItem('druckpunkt.golf')) || {}; } catch (_) {}
+  const save = () => { try { localStorage.setItem('druckpunkt.golf', JSON.stringify(best)); } catch (_) {} };
+  const accRGB = () => getComputedStyle(document.body).getPropertyValue('--acc').trim() || '255,138,61';
+  const relTxt = d => d === 0 ? '±0' : (d > 0 ? '+' : '') + d;
+
+  function rng(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function segDist(px, py, w){
+    const vx = w.bx - w.ax, vy = w.by - w.ay, t = Math.max(0, Math.min(1, ((px - w.ax) * vx + (py - w.ay) * vy) / (vx * vx + vy * vy || 1)));
+    const qx = w.ax + vx * t, qy = w.ay + vy * t; return { d: Math.hypot(px - qx, py - qy), qx, qy };
+  }
+  const inRect = (x, y, r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+
+  // ---------- Kurs erzeugen ----------
+  function gen(seed, diff){
+    const R = rng(seed), c = { walls: [], bumpers: [], sand: [], water: [], boosts: [], mills: [], sliders: [], portals: [] };
+    const m = .035, wall = (ax, ay, bx, by) => c.walls.push({ ax, ay, bx, by, w: .011 });
+    wall(m, m, 1 - m, m); wall(1 - m, m, 1 - m, A - m); wall(1 - m, A - m, m, A - m); wall(m, A - m, m, m);
+    c.tee = { x: .5 + (R() - .5) * .3, y: A - .14 };
+    c.hole = { x: .25 + R() * .5, y: .15, r: .034 };
+    const forms = ['open', 'zigzag', 'funnel', 'divider', 'moat'];
+    const form = forms[Math.floor(R() * Math.min(forms.length, 2 + diff))];
+    let par = 2;
+    if (form === 'zigzag'){
+      const n = diff > 2 ? 3 : 2; let left = R() < .5;
+      for (let i = 0; i < n; i++){
+        const y = .34 + (A - .66) * (i / (n - 1)), len = .6 + R() * .08;
+        left ? wall(m, y, len, y) : wall(1 - len, y, 1 - m, y); left = !left;
+      }
+      c.hole.x = left ? .2 + R() * .2 : .6 + R() * .2;   // Loch über der letzten Lücke
+      par += n > 2 ? 2 : 1;
+    } else if (form === 'funnel'){
+      c.hole.x = .4 + R() * .2;
+      wall(m + .02, .52, c.hole.x - .13, .3); wall(1 - m - .02, .52, c.hole.x + .13, .3);
+      par += 1;
+    } else if (form === 'divider'){
+      wall(.5, .34, .5, A - .36); c.hole.x = .5; par += 1;
+    } else if (form === 'moat'){
+      const h = c.hole, s = .1, open = Math.floor(R() * 3);   // eine Seite des Grabens bleibt offen
+      if (open !== 0) c.water.push({ x: h.x - s - .07, y: h.y - .07, w: .07, h: s * 2 + .07 });
+      if (open !== 1) c.water.push({ x: h.x + s, y: h.y - .07, w: .07, h: s * 2 + .07 });
+      if (open !== 2) c.water.push({ x: h.x - s, y: h.y + s, w: s * 2, h: .07 });
+      par += 1;
+    }
+    const kinds = ['bumper', 'sand'].concat(diff >= 2 ? ['water', 'boost', 'bumper'] : [], diff >= 3 ? ['mill', 'slider'] : [], diff >= 4 ? ['portal', 'mill'] : []);
+    const count = 1 + Math.floor(diff * .8 + R() * 2), placed = [];
+    const clear = (x, y, rad) => Math.hypot(x - c.tee.x, y - c.tee.y) > rad + .14 && Math.hypot(x - c.hole.x, y - c.hole.y) > rad + .13
+      && x - rad > m + .02 && x + rad < 1 - m - .02 && y - rad > m + .02 && y + rad < A - m - .02
+      && c.walls.slice(4).every(w => segDist(x, y, w).d > rad + .05) && placed.every(p => Math.hypot(x - p.x, y - p.y) > rad + p.r + .04)
+      && c.water.every(r => !inRect(x, y, { x: r.x - rad, y: r.y - rad, w: r.w + 2 * rad, h: r.h + 2 * rad }));
+    for (let i = 0; i < count; i++){
+      const k = kinds[Math.floor(R() * kinds.length)];
+      for (let tries = 0; tries < 40; tries++){
+        const x = .12 + R() * .76, y = .28 + R() * (A - .56);
+        if (k === 'bumper'){ const r = .035 + R() * .025; if (!clear(x, y, r)) continue; c.bumpers.push({ x, y, r, hit: 0 }); placed.push({ x, y, r }); }
+        else if (k === 'sand' || k === 'water'){
+          const w = .14 + R() * .2, h = .08 + R() * .1, rad = Math.hypot(w, h) / 2;
+          if (!clear(x, y, rad)) continue;
+          (k === 'sand' ? c.sand : c.water).push({ x: x - w / 2, y: y - h / 2, w, h }); placed.push({ x, y, r: rad });
+        }
+        else if (k === 'boost'){
+          const r = .07; if (!clear(x, y, r)) continue;
+          const an = Math.atan2(c.hole.y - y, c.hole.x - x) + (R() - .5) * 1.2;
+          c.boosts.push({ x, y, r, dx: Math.cos(an), dy: Math.sin(an) }); placed.push({ x, y, r });
+        }
+        else if (k === 'mill'){ const len = .13 + R() * .04; if (!clear(x, y, len)) continue; c.mills.push({ x, y, len, w: .012, spd: (R() < .5 ? -1 : 1) * (1.2 + R() * 1.2), a: R() * 6.28 }); placed.push({ x, y, r: len }); }
+        else if (k === 'slider'){ const span = .2; if (!clear(x, y, span + .05)) continue; c.sliders.push({ x, y, span, len: .1, w: .012, spd: 1 + R(), ph: R() * 6.28 }); placed.push({ x, y, r: span + .05 }); }
+        else if (k === 'portal'){
+          const r = .04, x2 = .12 + R() * .76, y2 = .28 + R() * (A - .56);
+          if (!clear(x, y, r) || !clear(x2, y2, r) || Math.hypot(x - x2, y - y2) < .3) continue;
+          c.portals.push({ a: { x, y }, b: { x: x2, y: y2 }, r }); placed.push({ x, y, r }, { x: x2, y: y2, r });
+        }
+        break;
+      }
+    }
+    c.par = Math.min(5, par + (diff >= 3 ? 1 : 0));
+    return c;
+  }
+
+  // ---------- Klang ----------
+  let lastHit = 0;
+  const sfxHit = v => { const now = performance.now(); if (now - lastHit < 40 || v < .15) return; lastHit = now; tone({ f: 480 + v * 260, t: .03, v: Math.min(.18, v * .08), send: .1 }); buzz(Math.round(Math.min(12, 3 + v * 4))); };
+  const sfxBump = () => { tone({ f: 880, f2: 1320, t: .12, v: .12, send: .3 }); buzz(10); };
+  const sfxLip = () => { tone({ f: 660, f2: 500, t: .09, v: .1, send: .2 }); buzz(6); };
+  const sfxPortal = () => { tone({ f: 300, f2: 1200, t: .25, v: .1, send: .5 }); buzz(12); };
+
+  // ---------- Physik ----------
+  function step(dt){
+    const c = st.c, b = st.b; st.t += dt;
+    c.mills.forEach(mm => mm.a += mm.spd * dt);
+    c.bumpers.forEach(p => p.hit = Math.max(0, p.hit - dt * 3));
+    if (!b || b.sunk) return;
+    if (Math.hypot(b.vx, b.vy) < .015){ b.vx = b.vy = 0; b.moving = false; return; }
+    const f = Math.exp(-(c.sand.some(r => inRect(b.x, b.y, r)) ? 4.2 : .95) * dt); b.vx *= f; b.vy *= f;   // Sand bremst stark
+    c.boosts.forEach(p => { if (Math.hypot(b.x - p.x, b.y - p.y) < p.r){ b.vx += p.dx * 3.2 * dt; b.vy += p.dy * 3.2 * dt; } });
+    const h = c.hole;
+    if (Math.hypot(b.x - h.x, b.y - h.y) < h.r * 2 && Math.hypot(b.vx, b.vy) < 1.1){ b.vx += (h.x - b.x) * 9 * dt; b.vy += (h.y - b.y) * 9 * dt; }   // Mulde am Loch
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const hit = (w, svx = 0, svy = 0, e = .78) => {   // Kapsel (Wand, Schieber, Mühlenflügel); svx/svy: Tempo der Oberfläche
+      const s = segDist(b.x, b.y, w), rr = BR + w.w;
+      if (s.d >= rr || s.d === 0) return;
+      const nx = (b.x - s.qx) / s.d, ny = (b.y - s.qy) / s.d;
+      b.x = s.qx + nx * rr; b.y = s.qy + ny * rr;
+      const vn = (b.vx - svx) * nx + (b.vy - svy) * ny;
+      if (vn < 0){ b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; sfxHit(-vn); }
+    };
+    c.walls.forEach(w => hit(w));
+    c.sliders.forEach(sl => {
+      const ph = st.t * sl.spd + sl.ph, off = Math.sin(ph) * sl.span, v = Math.cos(ph) * sl.span * sl.spd;
+      hit({ ax: sl.x + off - sl.len / 2, ay: sl.y, bx: sl.x + off + sl.len / 2, by: sl.y, w: sl.w }, v, 0, .9);
+    });
+    c.mills.forEach(mm => { for (let j = 0; j < 2; j++){
+      const an = mm.a + j * Math.PI / 2, cx = Math.cos(an) * mm.len, cy = Math.sin(an) * mm.len;
+      const seg = { ax: mm.x - cx, ay: mm.y - cy, bx: mm.x + cx, by: mm.y + cy, w: mm.w }, s = segDist(b.x, b.y, seg);
+      hit(seg, -(s.qy - mm.y) * mm.spd, (s.qx - mm.x) * mm.spd, .9);
+    } });
+    c.bumpers.forEach(p => {
+      const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy), rr = BR + p.r;
+      if (d >= rr || d === 0) return;
+      const nx = dx / d, ny = dy / d; b.x = p.x + nx * rr; b.y = p.y + ny * rr;
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn < 0){
+        b.vx -= 2.25 * vn * nx; b.vy -= 2.25 * vn * ny;   // federt mit Schwung zurück
+        const s2 = Math.hypot(b.vx, b.vy); if (s2 > VMAX){ b.vx *= VMAX / s2; b.vy *= VMAX / s2; }
+        p.hit = 1; sfxBump();
+      }
+    });
+    b.pc = Math.max(0, (b.pc || 0) - dt);
+    if (!b.pc) for (const pt of c.portals) for (const [p, q] of [[pt.a, pt.b], [pt.b, pt.a]])
+      if (Math.hypot(b.x - p.x, b.y - p.y) < pt.r){ b.x = q.x + b.vx * .03; b.y = q.y + b.vy * .03; b.pc = .6; sfxPortal(); return; }
+    if (c.water.some(r => inRect(b.x, b.y, r))) return splash();
+    const hd = Math.hypot(b.x - h.x, b.y - h.y), sp = Math.hypot(b.vx, b.vy);
+    if (hd < h.r){
+      if (sp < 1.25) sink();
+      else if (!b.lip){ b.lip = 1; b.vx += (b.y - h.y) * 3; b.vy -= (b.x - h.x) * 3; sfxLip(); }   // zu schnell: springt über die Lochkante
+    } else b.lip = 0;
+  }
+
+  // ---------- Ablauf ----------
+  function hud(){
+    roK.textContent = 'Minigolf';
+    const rel = st.card.reduce((a, x) => a + x.s - x.par, 0);
+    const left = st.mode === 'endless' ? `Loch ${st.n + 1} · Bälle ${st.lives}` : `Loch ${st.n + 1}/${st.holes} · ${relTxt(rel)}`;
+    readout(`${left} · Par ${st.c.par}`, `Schlag ${st.strokes}`);
+  }
+  function newHole(n){
+    st.n = n;
+    const diff = st.mode === 'endless' ? Math.min(4, 1 + Math.floor(n / 3)) : Math.min(4, 1 + Math.floor(n * 3 / st.holes) + (n === st.holes - 1 ? 1 : 0));
+    st.c = gen(st.seed * 131 + n * 7919, diff);
+    st.b = { x: st.c.tee.x, y: st.c.tee.y, vx: 0, vy: 0, moving: false };
+    st.lastPos = { x: st.b.x, y: st.b.y }; st.strokes = 0; st.trail = []; st.intro = 1;
+    hud();
+  }
+  function shoot(vx, vy, pw){
+    const b = st.b; st.lastPos = { x: b.x, y: b.y };
+    b.vx = vx; b.vy = vy; b.moving = true; st.strokes++;
+    tone({ f: 170 + pw * 120, f2: 90, t: .12, v: .22 + pw * .2, send: .1 }); hiss({ type: 'bandpass', f: 2400, t: .03, v: .15, send: 0 }); buzz(Math.round(8 + pw * 14));
+    hud();
+  }
+  function splash(){
+    const b = st.b; b.vx = b.vy = 0; b.moving = false; b.x = st.lastPos.x; b.y = st.lastPos.y; st.strokes++;
+    hiss({ type: 'lowpass', f: 900, f2: 280, t: .45, v: .3, send: .3 }); buzz(20);
+    readout('Wasser!', '+1 Schlag'); setTimeout(() => { if (run && st.c) hud(); }, 1100);
+  }
+  function sink(){
+    const b = st.b, h = st.c.hole; b.sunk = performance.now(); b.vx = b.vy = 0; b.x = h.x; b.y = h.y;
+    [784, 988, 1319].forEach((f, i) => tone({ f, t: .5, v: .1, send: .6, when: i * .09 }));
+    if (st.strokes === 1) [1568, 1976].forEach((f, i) => tone({ f, t: .7, v: .08, send: .7, when: .3 + i * .1 }));
+    const r = cv.getBoundingClientRect(); flash(r.left + h.x * W, r.top + h.y * W, st.strokes === 1 ? 2.2 : 1.2);
+    buzz(st.strokes === 1 ? 60 : 25);
+    st.busy = true; setTimeout(holeDone, 1100);
+  }
+  const NAMES = { '-3': 'Albatros!', '-2': 'Eagle!', '-1': 'Birdie!', '0': 'Par', '1': 'Bogey', '2': 'Doppel-Bogey' };
+  function holeDone(){
+    const par = st.c.par, s = Math.min(st.strokes, MAXS), d = s - par;
+    st.card.push({ par, s });
+    readout(s === 1 ? 'Hole-in-One!' : NAMES[d] || relTxt(d), `${s} ${s === 1 ? 'Schlag' : 'Schläge'} · Par ${par}`);
+    let over = false;
+    if (st.mode === 'endless'){ st.lives = Math.max(0, Math.min(5, st.lives - Math.max(0, d) + (d < 0 ? 1 : 0))); over = st.lives === 0; }
+    else over = st.n + 1 >= st.holes;
+    setTimeout(() => { st.busy = false; if (!run) return; over ? finish() : newHole(st.n + 1); }, 1300);
+  }
+  function finish(){
+    const tot = st.card.reduce((a, x) => a + x.s, 0), rel = st.card.reduce((a, x) => a + x.s - x.par, 0);
+    let line, rec = false;
+    if (st.mode === 'endless'){
+      const n = st.card.length; line = `${n} ${n === 1 ? 'Loch' : 'Löcher'} geschafft`;
+      if (!(best.endless >= n)){ best.endless = n; rec = true; }
+    } else {
+      line = `${tot} Schläge · ${rel === 0 ? 'Par' : relTxt(rel)}`;
+      const key = st.mode === 'daily' ? 'daily' + st.seed : 'round';
+      if (!(best[key] <= rel)){ best[key] = rel; rec = true; }
+    }
+    save();
+    $('#gres-title').textContent = st.mode === 'endless' ? 'Keine Bälle mehr' : 'Runde beendet';
+    $('#gres-line').textContent = line + (rec ? ' · Bestleistung!' : '');
+    $('#gres-card').textContent = st.card.map((x, i) => `${i + 1}: ${x.s}/${x.par}`).join('  ·  ');
+    readout(st.mode === 'endless' ? 'Ende' : 'Runde beendet', line);
+    [523, 659, 784, 1047].forEach((f, i) => tone({ f, t: .6, v: .09, send: .6, when: i * .11 }));
+    showOv('res');
+  }
+  function dailySeed(){ const d = new Date(); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); }
+  function startMode(m){
+    st.mode = m; st.card = []; st.lives = 3; st.holes = m === 'endless' ? Infinity : 9;
+    st.seed = m === 'daily' ? dailySeed() : Math.floor(Math.random() * 1e9);
+    hideOv(); newHole(0);
+    tone({ f: 420, f2: 680, t: .12, v: .08, send: .3 }); buzz(10);
+  }
+  function showOv(which){
+    ov.hidden = false; secModes.hidden = which !== 'modes'; secRes.hidden = which !== 'res'; box.classList.add('dim');
+    $('#gb-round').textContent = best.round == null ? '–' : 'Beste ' + relTxt(best.round);
+    $('#gb-endless').textContent = best.endless == null ? '–' : 'Beste ' + best.endless;
+    const dk = best['daily' + dailySeed()]; $('#gb-daily').textContent = dk == null ? 'Heute neu' : 'Heute ' + relTxt(dk);
+    if (which === 'modes'){ roK.textContent = 'Minigolf'; readout('Modus wählen', ''); }
+  }
+  function hideOv(){ ov.hidden = true; box.classList.remove('dim'); }
+  $$('.gmode').forEach(b => b.addEventListener('click', () => startMode(b.dataset.m)));
+  $('#gagain').addEventListener('click', () => startMode(st.mode));
+  $('#gtomodes').addEventListener('click', () => showOv('modes'));
+  $('#gmenu').addEventListener('click', () => { if (!st.busy) showOv('modes'); });
+  $('#gtee').addEventListener('click', () => {   // festgespielt: zurück zum Abschlag, kostet einen Schlag
+    const b = st.b; if (!b || b.moving || b.sunk || st.busy || !ov.hidden) return;
+    b.x = st.c.tee.x; b.y = st.c.tee.y; st.lastPos = { x: b.x, y: b.y }; st.strokes++; st.trail = [];
+    tone({ f: 520, f2: 380, t: .1, v: .07, send: .2 }); buzz(8); hud();
+  });
+
+  // ---------- Schlag: ziehen, zielen, loslassen ----------
+  const toWorld = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / W, y: (e.clientY - r.top) / W }; };
+  cv.addEventListener('pointerdown', e => {
+    const b = st.b; if (!b || b.moving || b.sunk || st.busy || !ov.hidden) return;
+    e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    audio(); const p = toWorld(e); st.aim = { id: e.pointerId, sx: p.x, sy: p.y, dx: 0, dy: 0, step: 0 };
+  });
+  cv.addEventListener('pointermove', e => {
+    const a = st.aim; if (!a || a.id !== e.pointerId) return;
+    const p = toWorld(e); a.dx = a.sx - p.x; a.dy = a.sy - p.y;
+    const s = Math.floor(Math.min(1, Math.hypot(a.dx, a.dy) / PULL) * 10);
+    if (s !== a.step){ a.step = s; tone({ f: 300 + s * 45, t: .02, v: .03, send: .05 }); buzz(2); }   // Kraft rastet in Zehnteln
+  });
+  cv.addEventListener('pointerup', e => {
+    const a = st.aim; if (!a || a.id !== e.pointerId) return; st.aim = null;
+    const len = Math.hypot(a.dx, a.dy), pw = Math.min(1, len / PULL);
+    if (pw >= .06) shoot(a.dx / len * pw * VMAX, a.dy / len * pw * VMAX, pw);
+  });
+  cv.addEventListener('pointercancel', () => { st.aim = null; });
+
+  // ---------- Zeichnen ----------
+  function draw(){
+    g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(0, 0, W, H);
+    const c = st.c; if (!c) return;
+    const col = a => `rgba(${acc},${a})`;
+    g.setTransform(DPR * W, 0, 0, DPR * W, 0, 0);   // ab hier Weltkoordinaten
+    g.globalAlpha = Math.min(1, 1 - (st.intro || 0) * .9); st.intro = Math.max(0, (st.intro || 0) - .05);   // neues Loch blendet ein
+    g.fillStyle = col(.07);
+    for (let y = .05; y < A; y += .05) for (let x = .05; x < 1; x += .05) g.fillRect(x - .002, y - .002, .004, .004);
+    c.water.forEach(r => {
+      g.save(); g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, .02); g.fillStyle = col(.16); g.fill(); g.clip();
+      g.strokeStyle = col(.45); g.lineWidth = .004;
+      for (let yy = r.y + .018; yy < r.y + r.h; yy += .024){ g.beginPath(); for (let xx = r.x; xx <= r.x + r.w + .01; xx += .01) g.lineTo(xx, yy + Math.sin(xx * 60 + st.t * 3 + yy * 40) * .004); g.stroke(); }
+      g.restore();
+    });
+    c.sand.forEach(r => {
+      g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, .03); g.fillStyle = col(.08); g.fill(); g.strokeStyle = col(.25); g.lineWidth = .003; g.stroke();
+      g.fillStyle = col(.4);
+      for (let yy = r.y + .012; yy < r.y + r.h; yy += .016) for (let xx = r.x + .012 + ((yy * 61) % .016); xx < r.x + r.w - .006; xx += .016) g.fillRect(xx, yy, .0035, .0035);
+    });
+    c.boosts.forEach(p => {
+      g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.2832); g.fillStyle = col(.1); g.fill();
+      g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(p.dy, p.dx)); g.strokeStyle = col(.75); g.lineWidth = .007; g.lineCap = 'round';
+      for (let i = 0; i < 3; i++){ const o = ((st.t * .12 + i * .035) % .105) - .05; g.globalAlpha = .4 + .6 * (1 - Math.abs(o) / .05); g.beginPath(); g.moveTo(o - .015, -.025); g.lineTo(o + .012, 0); g.lineTo(o - .015, .025); g.stroke(); }
+      g.restore(); g.globalAlpha = 1;
+    });
+    c.portals.forEach(pt => [pt.a, pt.b].forEach((p, i) => {
+      g.strokeStyle = col(.85); g.lineWidth = .004; g.setLineDash([.012, .01]); g.lineDashOffset = st.t * (i ? .05 : -.05);
+      g.beginPath(); g.arc(p.x, p.y, pt.r, 0, 6.2832); g.stroke();
+      g.setLineDash([]); g.beginPath(); g.arc(p.x, p.y, pt.r * (.45 + .15 * Math.sin(st.t * 4 + i * 3)), 0, 6.2832); g.fillStyle = col(.3); g.fill();
+    }));
+    // Loch und Fahne
+    const h = c.hole;
+    g.beginPath(); g.arc(h.x, h.y, h.r, 0, 6.2832); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); g.strokeStyle = col(.9); g.lineWidth = .004; g.stroke();
+    g.strokeStyle = col(.9); g.lineWidth = .004; g.beginPath(); g.moveTo(h.x, h.y); g.lineTo(h.x, h.y - .11); g.stroke();
+    const wv = Math.sin(st.t * 4) * .006; g.beginPath(); g.moveTo(h.x, h.y - .11); g.quadraticCurveTo(h.x + .03, h.y - .1 + wv, h.x + .055, h.y - .095 + wv); g.lineTo(h.x, h.y - .075); g.fillStyle = col(.85); g.fill();
+    g.beginPath(); g.arc(c.tee.x, c.tee.y, .03, 0, 6.2832); g.strokeStyle = col(.3); g.lineWidth = .003; g.stroke();   // Abschlag
+    // Wände, Schieber, Windmühlen: leuchtende Kapseln
+    g.lineCap = 'round'; g.strokeStyle = col(.95); g.shadowColor = col(.8); g.shadowBlur = 10;
+    g.lineWidth = .022; g.beginPath(); c.walls.forEach(w => { g.moveTo(w.ax, w.ay); g.lineTo(w.bx, w.by); }); g.stroke();
+    g.lineWidth = .024; c.sliders.forEach(sl => { const off = Math.sin(st.t * sl.spd + sl.ph) * sl.span; g.beginPath(); g.moveTo(sl.x + off - sl.len / 2, sl.y); g.lineTo(sl.x + off + sl.len / 2, sl.y); g.stroke(); });
+    c.mills.forEach(mm => {
+      for (let j = 0; j < 2; j++){ const an = mm.a + j * Math.PI / 2, cx = Math.cos(an) * mm.len, cy = Math.sin(an) * mm.len; g.beginPath(); g.moveTo(mm.x - cx, mm.y - cy); g.lineTo(mm.x + cx, mm.y + cy); g.stroke(); }
+      g.beginPath(); g.arc(mm.x, mm.y, .018, 0, 6.2832); g.fillStyle = col(1); g.fill();
+    });
+    c.bumpers.forEach(p => {
+      g.beginPath(); g.arc(p.x, p.y, p.r * (1 + p.hit * .15), 0, 6.2832);
+      g.fillStyle = col(.22 + p.hit * .5); g.fill(); g.lineWidth = .006; g.stroke();
+    });
+    g.shadowBlur = 0;
+    // Ball, Spur, Zielhilfe
+    const b = st.b;
+    if (b){
+      st.trail.forEach((p, i) => { g.beginPath(); g.arc(p.x, p.y, BR * (.3 + .6 * i / st.trail.length), 0, 6.2832); g.fillStyle = col(.05 + .25 * i / st.trail.length); g.fill(); });
+      const sk = b.sunk ? Math.max(0, 1 - (performance.now() - b.sunk) / 350) : 1;
+      if (sk > 0){
+        const r = BR * sk, gr = g.createRadialGradient(b.x - r * .35, b.y - r * .35, 0, b.x, b.y, r);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, col(1)); gr.addColorStop(1, col(.85));
+        g.shadowColor = col(.9); g.shadowBlur = 14; g.beginPath(); g.arc(b.x, b.y, r, 0, 6.2832); g.fillStyle = gr; g.fill(); g.shadowBlur = 0;
+      }
+      const a = st.aim;
+      if (a){
+        const len = Math.hypot(a.dx, a.dy), pw = Math.min(1, len / PULL);
+        if (pw >= .06){
+          const ux = a.dx / len, uy = a.dy / len, L = .08 + pw * .42;
+          for (let d = .04; d < L; d += .024){ g.globalAlpha = (1 - d / L) * .9; g.beginPath(); g.arc(b.x + ux * d, b.y + uy * d, .006, 0, 6.2832); g.fillStyle = col(1); g.fill(); }
+          g.globalAlpha = 1; g.beginPath(); g.arc(b.x, b.y, BR * 2, -Math.PI / 2, -Math.PI / 2 + pw * 6.2832); g.strokeStyle = col(.9); g.lineWidth = .005; g.stroke();
+        }
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  function resize(){   // Layoutgröße (ohne laufende Zoom-Animation des Bildschirms)
+    DPR = Math.min(2, devicePixelRatio || 1); W = Math.max(1, cv.clientWidth); H = Math.max(1, cv.clientHeight);
+    A = H / W; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  }
+  function frame(now){
+    if (!run) return; requestAnimationFrame(frame);
+    const dt = Math.min(.033, (now - last) / 1000 || .016); last = now;
+    if (st.c && ov.hidden){
+      for (let i = 0; i < 4; i++) step(dt / 4);
+      const b = st.b;
+      if (b && !b.sunk){
+        if (b.moving){ st.trail.push({ x: b.x, y: b.y }); if (st.trail.length > 14) st.trail.shift(); } else st.trail.length = 0;
+        if (!b.moving && st.strokes >= MAXS && !st.busy){ st.busy = true; readout('Aufgehoben', `${MAXS} Schläge`); setTimeout(holeDone, 900); }
+      }
+    }
+    draw();
+  }
+  function enter(){
+    resize(); acc = accRGB();
+    if (!run){ run = true; last = performance.now(); requestAnimationFrame(frame); }
+    if (!st.c || !st.mode) showOv('modes'); else if (ov.hidden) hud();
+  }
+  new ResizeObserver(() => { if (run) resize(); }).observe(box);
+  return { enter, leave: () => { run = false; st.aim = null; }, recolor: () => { acc = accRGB(); } };
+})();
 
 /* =================== Modul Glas: Regler für das Glas überall =================== */
 const GSL = [
@@ -1636,7 +2064,7 @@ $('#greset').addEventListener('click', () => {
 });
 
 // Scrollbereiche markieren, sobald ihr Inhalt nicht mehr hineinpasst (Größenänderung, neue Inhalte)
-const SCROLLERS = $$('.view, .home');
+const SCROLLERS = $$('.view, .home, .games');
 function markScroll(){ SCROLLERS.forEach(c => c.classList.toggle('scrolly', c.scrollHeight > c.clientHeight + 1)); }
 const scrollRO = new ResizeObserver(markScroll);
 SCROLLERS.forEach(c => { scrollRO.observe(c); if (c.firstElementChild) scrollRO.observe(c.firstElementChild); });
@@ -1662,7 +2090,7 @@ function setTheme(t, silent){
   if (!THEMES[t]) t = 'color';
   S.theme = t; document.body.dataset.theme = t;
   Object.assign(THEME_GL, { bg: THEMES[t].bg, glow: THEMES[t].glow, light: THEMES[t].light || 0 });
-  sparkSprites();
+  sparkSprites(); if (typeof golf !== 'undefined') golf.recolor();
   swatches.forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-selected', b.dataset.t === t); });
   if (!silent){ tone({ f: 520, f2: 760, t: .1, v: .07, send: .3 }); buzz(8); }
 }
