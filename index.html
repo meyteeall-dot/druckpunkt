@@ -1012,7 +1012,7 @@ function initGL(){
 
   // Jede Linse trägt ihren eigenen Feder-Zustand.
   // big: große Flächen (Folie, Funken) ziehen eine Spur hinter dem Finger her statt sich als Ganzes zu dehnen.
-  const bonds = new Set();
+  const bonds = new Map();   // Paar -> { g: Dicke des Fadens 0..1 (Feder), v, dying }
   const lenses = $$('.glass, .ind').map((el, id) => ({ id,
     el, view: el.closest('.view')?.id || null, r: null,
     big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind'),
@@ -1104,7 +1104,7 @@ function initGL(){
     gl.enable(gl.BLEND);
     gl.useProgram(pLens);
     gl.uniform2f(pLens.u.uRes, cv.width, cv.height); gl.uniform1f(pLens.u.uDpr, dpr); gl.uniform1i(pLens.u.uBg, 0);
-    gl.uniform1f(pLens.u.uK, MERGE * dpr);
+    gl.uniform1f(pLens.u.uK, 4 * dpr);   // Tropfen selbst kaum weich vereinigt: die Verbindung macht nur der Faden
     let k = Math.min(1, Math.max(0, (now - VF.t0) / 380)); k = k * k * (3 - 2 * k);
     // 1) sichtbare Gläser sammeln
     const items = [];
@@ -1134,12 +1134,13 @@ function initGL(){
                             : Math.min(A.cx + A.hw, B.cx + B.hw) - Math.max(A.cx - A.hw, B.cx - B.hw)) > 20;
         const gap = (horiz ? Math.abs(ddx) - A.hw - B.hw : Math.abs(ddy) - A.hh - B.hh) - reach(A.L) + reach(B.L);
         const key = A.L.id + ':' + B.L.id, held = A.L.grab !== null || B.L.grab !== null;
-        let bonded = bonds.has(key);
+        let bd = bonds.get(key), bonded = !!bd && !bd.dying;
         if (!bonded && held && side && gap < FORM && !RM){   // nur aktiv: sonst ketten sich nachschwingende Tropfen zusammen
-          bonds.add(key); bonded = true;
+          if (bd) bd.dying = false; else bonds.set(key, bd = { g: 0, v: 0, dying: false });
+          bonded = true;
           tone({ f: 330, f2: 520, t: .09, v: .07, send: .25 }); buzz(8);
         } else if (bonded && (!side || gap > BREAK || (!held && gap > FORM + 6))){   // reißt beim Auseinanderziehen oder wenn beide losgelassen zurückfedern
-          bonds.delete(key); bonded = false;
+          bd.dying = true; bonded = false;
           A.L.vx -= ux * 130; A.L.vy -= uy * 130; B.L.vx += ux * 130; B.L.vy += uy * 130;   // Faden reißt: beide schnellen zurück
           tone({ f: 760, f2: 300, t: .06, v: .05, send: .15 }); buzz(5);
         }
@@ -1150,8 +1151,13 @@ function initGL(){
             I.L.ax = sx * I.hw * .9; I.L.ay = sy * I.hh * .9; I.L.atx += sx * pull; I.L.aty += sy * pull;
           }
         }
-        if (bonded) pairs.push({ A, B, gap, horiz });
-        if (bonded || gap < MERGE){ find(A).p = find(B); if (bonded) A.bonded = B.bonded = true; }
+        if (bd){
+          // Faden wächst mit Überschwingen ("Blopp") und schnürt sich beim Reißen schnell ab, statt zu springen
+          const dying = bd.dying;
+          bd.v += ((dying ? 900 : 240) * ((dying ? 0 : 1) - bd.g) - (dying ? 55 : 12) * bd.v) * dt; bd.g += bd.v * dt;
+          if (dying && bd.g < .03){ bonds.delete(key); bd = null; }
+        }
+        if (bd){ pairs.push({ A, B, gap, horiz, g: Math.max(0, bd.g) }); find(A).p = find(B); A.bonded = B.bonded = true; }
       }
     }
     // 3) Physik und Form-Parameter
@@ -1173,15 +1179,16 @@ function initGL(){
     for (const it of items){ const g = find(it); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(it); }
     // Glasfaden je Bindung: von Kontaktstelle zu Kontaktstelle (mit der Ausbeulung), dünner je weiter auseinander
     const threads = new Map();
-    for (const { A, B, gap, horiz } of pairs){
+    for (const { A, B, gap, horiz, g: grow } of pairs){
       const ax = horiz ? 'cy' : 'cx', ah = horiz ? 'hh' : 'hw';
       const lo = Math.max(A[ax] - A[ah], B[ax] - B[ah]), hi = Math.min(A[ax] + A[ah], B[ax] + B[ah]);
       const mid = lo < hi ? (lo + hi) / 2 : (A[ax] + B[ax]) / 2, room = lo < hi ? (hi - lo) / 2 : 6;
-      const t = Math.min(1, Math.max(0, gap / BREAK)), rad = Math.max(1.5, Math.min(10, room * .8) * (1 - t) + 1.5 * t);
+      const t = Math.min(1, Math.max(0, gap / BREAK)), rad = Math.max(1.5, Math.min(10, room * .8) * (1 - t) + 1.5 * t) * grow;
+      if (rad < .4) continue;
       const sg = horiz ? Math.sign(B.cx - A.cx) : Math.sign(B.cy - A.cy);
       const end = (I, s) => horiz ? [I.cx + s * (I.hw - rad) + I.L.dx, mid + I.L.dy] : [mid + I.L.dx, I.cy + s * (I.hh - rad) + I.L.dy];
       const g = find(A); if (!threads.has(g)) threads.set(g, []);
-      threads.get(g).push([...end(A, sg), ...end(B, -sg), rad, rad * 1.6 + 8]);
+      threads.get(g).push([...end(A, sg), ...end(B, -sg), rad, rad * 1.2 + 4]);   // kleiner Übergang: Faden schmiegt sich nur an der Kontaktstelle an
     }
     // 4) zeichnen: jedes Glas mit seiner ganzen Gruppe in derselben Reihenfolge, damit alle dieselbe Form rechnen
     for (const it of items){
