@@ -56,7 +56,11 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .gl .aura,.gl .dots{display:none}
 .gl{--glass-bg:transparent;--glass-edge:inset 0 0 0 0 transparent;--glass-drop:0 0 0 0 transparent}
 .gl .key.down,.gl .pill.ready{box-shadow:none;animation:none}   /* keine Kontur, kein Schweben: das Glas liegt im Bild */
-.gl .key .core{display:none}   /* Druck-Leuchten kommt aus dem Shader, ohne harte Kante */
+.gl .key .core{display:none}
+/* Schleim: Inhalt schwimmt mit der Verformung, Drücken bläht das Glas auf statt es zu schrumpfen */
+.gl .glass:not(.wrap):not(.canvasbox) > :not(.ind){translate:var(--dx,0px) var(--dy,0px)}
+.gl .key.down{--z:0px;--sc:1}
+.gl .iconbtn:active,.gl .pill:active,.gl .sw:active{transform:none}   /* Druck-Leuchten kommt aus dem Shader, ohne harte Kante */
 .gl .glass{-webkit-backdrop-filter:none;backdrop-filter:none;text-shadow:0 1px 3px rgba(0,10,40,.45)}
 .gl .knob-face{-webkit-backdrop-filter:none;backdrop-filter:none}
 .gl .key .sheen{display:none}
@@ -857,21 +861,36 @@ void main(){
 }`;
 
 const GL_LENS_VS = `#version 300 es
-uniform vec2 uRes; uniform vec4 uR;
+uniform vec2 uRes; uniform vec4 uR; uniform float uM;
 out vec2 vP;
 const vec2 Q[6] = vec2[6](vec2(-1,-1), vec2(1,-1), vec2(1,1), vec2(-1,-1), vec2(1,1), vec2(-1,1));
 void main(){
-  vec2 p = uR.xy + Q[gl_VertexID] * (uR.zw + 3.);
+  vec2 p = uR.xy + Q[gl_VertexID] * (uR.zw + uM);   // uM: Platz für Verformung
   vP = p;
   gl_Position = vec4(p.x / uRes.x * 2. - 1., 1. - p.y / uRes.y * 2., 0., 1.);
 }`;
 
+/* Glas-Schleim: Die Form ist ein Distanzfeld, das vor dem Auswerten verbogen wird.
+   Zug (uJ) zieht die Umgebung des Ankerpunkts mit, Quellen (uS) bläht auf, Welle (uW) kräuselt die Oberfläche.
+   Brechung, Lichtring und Kaustik hängen an der verbogenen Form. */
 const GL_LENS_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform vec4 uR; uniform vec3 uP; uniform float uDpr; uniform sampler2D uBg;
-uniform vec3 uG;   // Druck-Leuchten: Position (Geräte-Pixel), Stärke
+uniform vec3 uG;    // Druck-Leuchten: Position, Stärke
+uniform vec4 uJ;    // Zug: Anker relativ zur Mitte (xy), Verschiebung (zw)
+uniform vec2 uS;    // Quellen: Skalierung
+uniform float uSig; // Reichweite des Zugs
+uniform vec4 uW;    // Welle: Ursprung relativ zur Mitte (xy), Radius der Front (z), Stärke (w)
 in vec2 vP; out vec4 o;
-float box(vec2 p){ vec2 q = abs(p - uR.xy) - uR.zw + uP.x; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - uP.x; }
+
+vec2 rest(vec2 p){
+  vec2 q = (p - uR.xy) / uS, a = uJ.xy / uS;
+  return q - uJ.zw * exp(-dot(q - a, q - a) / (uSig * uSig));
+}
+float box(vec2 p){
+  vec2 b = abs(rest(p)) - uR.zw + uP.x;
+  return length(max(b, 0.)) + min(max(b.x, b.y), 0.) - uP.x;
+}
 vec3 bgAt(vec2 p){ return texture(uBg, vec2(p.x / uRes.x, 1. - p.y / uRes.y)).rgb; }
 vec2 bend(vec3 N, float ior, float T, float lim){
   vec3 r = refract(vec3(0., 0., -1.), N, 1. / ior);
@@ -879,16 +898,22 @@ vec2 bend(vec3 N, float ior, float T, float lim){
   return off * min(1., lim / max(length(off), 1e-4));
 }
 void main(){
-  float d = box(vP), cov = 1. - smoothstep(-uDpr, uDpr, d);
+  float d0 = box(vP);
+  if (d0 > 3. * uDpr) discard;
+  vec2 g = vec2(box(vP + vec2(1., 0.)) - box(vP - vec2(1., 0.)), box(vP + vec2(0., 1.)) - box(vP - vec2(0., 1.))) * .5;
+  float gm = max(length(g), .05), d = d0 / gm;   // echte Distanz trotz Dehnung
+  float cov = 1. - smoothstep(-uDpr, uDpr, d);
   if (cov <= 0.) discard;
+  vec2 n2 = g / gm;
   float B = uP.y, depth = max(-d, 0.), x = clamp(depth / B, 0., 1.), k = 1. - x;
-  vec2 n2 = vec2(box(vP + vec2(1., 0.)) - box(vP - vec2(1., 0.)), box(vP + vec2(0., 1.)) - box(vP - vec2(0., 1.)));
-  n2 /= max(length(n2), 1e-4);
-  // Querschnitt: Viertelkreis am Rand + flache Lupen-Wölbung über die ganze Fläche
-  vec2 dome = (vP - uR.xy) / max(uR.z, uR.w) * .22;
-  vec3 N = normalize(vec3(n2 * k + dome * x, sqrt(max(1. - k * k, 0.)) + .015));
 
-  // Brechung, Dispersion: Blau bricht stärker als Rot
+  // Oberfläche: Viertelkreis am Rand, Lupen-Wölbung, Welle vom Finger
+  vec2 dome = rest(vP) / max(uR.z, uR.w) * .22;
+  vec2 rp = vP - uR.xy - uW.xy; float rr = length(rp), dr = rr - uW.z, lam = 15. * uDpr;
+  float wave = uW.w * cos(dr / lam * 6.2832) * exp(-dr * dr / (lam * lam * 2.));
+  vec2 tilt = n2 * k + dome * x + rp / max(rr, 1.) * wave * smoothstep(0., .4, x);
+  vec3 N = normalize(vec3(tilt, sqrt(max(1. - k * k, 0.)) + .015));
+
   float T = B * 1.6, lim = B * 2.6;
   vec3 refr = vec3(bgAt(vP + bend(N, 1.40, T, lim)).r,
                    bgAt(vP + bend(N, 1.50, T, lim)).g,
@@ -896,27 +921,21 @@ void main(){
   float l = dot(refr, vec3(.299, .587, .114));
   refr = mix(vec3(l), refr, 1.2) * 1.05 + .015;
 
-  // Fresnel: am Rand spiegelt das Glas die Umgebung (außerhalb), oben heller wie Himmel
   float F = pow(1. - N.z, 3.);
   vec3 refl = bgAt(vP + n2 * (B * 2.2 + depth)) * 1.25 + vec3(.55, .6, .7) * smoothstep(.2, -.9, n2.y) * .5;
   vec3 col = mix(refr, refl, F * .8);
 
   vec2 L = normalize(vec2(-.6, -.8));
   float up = max(dot(n2, L), 0.), dn = max(dot(n2, -L), 0.);
-  // Lichtring etwas innerhalb der Kante (oben links stark, unten rechts schwächer)
   float ring = smoothstep(.10, .18, x) * (1. - smoothstep(.22, .36, x));
   col += ring * (pow(up, 2.5) * 1.15 + pow(dn, 3.) * .45);
-  // Kaustik: gebündeltes Licht an der lichtabgewandten Innenseite
   col += refr * smoothstep(.02, .2, x) * (1. - smoothstep(.25, .65, x)) * pow(dn, 1.5) * 1.1;
-  // punktförmiger Glanz auf der Wölbung
   vec3 H = normalize(normalize(vec3(-.45, -.65, .6)) + vec3(0., 0., 1.));
   col += pow(max(dot(N, H), 0.), 120.) * 1.3;
 
-  // Druck-Leuchten: warmes Licht im Glas, vom Finger aus
   float gd = length(vP - uG.xy) / max(uR.z, uR.w);
   col += vec3(1., .55, .22) * uG.z * (exp(-gd * gd * 3.) * 1.1 + .15);
-  // Rand fließt in den Hintergrund über wie ein Tropfen, keine Kontur
-  col = mix(bgAt(vP), col, smoothstep(0., .12, x));
+  col = mix(bgAt(vP), col, smoothstep(0., .12, x));   // Rand fließt in den Hintergrund
   o = vec4(col, cov * uP.z);
 }`;
 
@@ -940,7 +959,7 @@ function initGL(){
   };
   const pBg = prog(GL_FULL_VS, GL_BG_FS, ['uRes', 'uPar', 'uT', 'uHot']);
   const pCopy = prog(GL_FULL_VS, GL_COPY_FS, ['uRes', 'uBg']);
-  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uG']);
+  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uG', 'uJ', 'uS', 'uSig', 'uW', 'uM']);
   if (!pBg || !pCopy || !pLens) return;
 
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
@@ -951,8 +970,35 @@ function initGL(){
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-  const lenses = $$('.glass, .ind').map(el => ({ el, view: el.closest('.view')?.id || null, r: null }));
-  let w = 0, h = 0, dpr = 1, bw = 1, bh = 1, gx = 0, gy = 0, hot = 0;
+  // Jede Linse trägt ihren eigenen Feder-Zustand.
+  // big: große Flächen (Folie, Funken) ziehen eine Spur hinter dem Finger her statt sich als Ganzes zu dehnen.
+  const lenses = $$('.glass, .ind').map(el => ({
+    el, view: el.closest('.view')?.id || null, r: null,
+    big: el.matches('.wrap, .canvasbox'), follow: !el.matches('.wrap, .canvasbox, .ind'),
+    dx: 0, dy: 0, vx: 0, vy: 0, s: 0, sv: 0, ax: 0, ay: 0,
+    grab: null, p0x: 0, p0y: 0, px: 0, py: 0, pt: 0, fvx: 0, fvy: 0, rip: -1e9, rx: 0, ry: 0, cdx: 0, cdy: 0, g: 0
+  }));
+  const byEl = new Map(lenses.map(L => [L.el, L])), grabs = new Map();
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest?.('.glass'), L = el && byEl.get(el);
+    if (!L) return;
+    const r = el.getBoundingClientRect();
+    L.ax = L.rx = e.clientX - (r.left + r.width / 2); L.ay = L.ry = e.clientY - (r.top + r.height / 2);
+    L.p0x = L.px = e.clientX; L.p0y = L.py = e.clientY; L.pt = e.timeStamp; L.fvx = L.fvy = 0;
+    L.grab = e.pointerId; L.rip = performance.now();
+    grabs.set(e.pointerId, L);
+  }, true);
+  document.addEventListener('pointermove', e => {
+    const L = grabs.get(e.pointerId);
+    if (!L) return;
+    const dt = Math.max(1, e.timeStamp - L.pt);
+    L.fvx = L.fvx * .7 + (e.clientX - L.px) / dt * .3; L.fvy = L.fvy * .7 + (e.clientY - L.py) / dt * .3;
+    L.px = e.clientX; L.py = e.clientY; L.pt = e.timeStamp;
+  }, true);
+  const release = e => { const L = grabs.get(e.pointerId); if (L){ grabs.delete(e.pointerId); L.grab = null; } };
+  document.addEventListener('pointerup', release, true); document.addEventListener('pointercancel', release, true);
+
+  let w = 0, h = 0, dpr = 1, bw = 1, bh = 1, gx = 0, gy = 0, hot = 0, last = 0;
 
   function size(){
     dpr = Math.min(devicePixelRatio || 1, 2);
@@ -970,8 +1016,34 @@ function initGL(){
     if (!L.r){ const v = getComputedStyle(L.el).borderTopLeftRadius; L.r = [parseFloat(v) || 0, v.endsWith('%')]; }
     return Math.min(L.r[1] ? L.r[0] / 100 * Math.min(bw2, bh2) : L.r[0], Math.min(bw2, bh2) / 2);
   }
+  // Feder pro Linse: festgehalten straff und gedämpft, losgelassen weich und nachschwingend (Wackelpudding)
+  function physics(L, hw, hh, cx, cy, dt){
+    const held = L.grab !== null, R = Math.min(hw, hh);
+    let tx = 0, ty = 0;
+    if (held && L.big){
+      L.ax = L.px - cx; L.ay = L.py - cy;                       // Spur: Anker wandert mit dem Finger
+      L.fvx *= .9; L.fvy *= .9;
+      tx = L.fvx * 40; ty = L.fvy * 40;
+      const m = Math.hypot(tx, ty); if (m > 38){ tx *= 38 / m; ty *= 38 / m; }
+    } else if (held){
+      const ex = L.px - L.p0x, ey = L.py - L.p0y, f = .85 / (1 + Math.hypot(ex, ey) / (R * 1.1));   // Gummiband
+      tx = ex * f; ty = ey * f;
+    }
+    const k = held ? 520 : 190, c = held ? 40 : 6.5;
+    L.vx += (k * (tx - L.dx) - c * L.vx) * dt; L.dx += L.vx * dt;
+    L.vy += (k * (ty - L.dy) - c * L.vy) * dt; L.dy += L.vy * dt;
+    L.sv += (300 * ((held && !L.big ? 1 : 0) - L.s) - 9 * L.sv) * dt; L.s += L.sv * dt;
+    if (L.follow){                                               // Inhalt schwimmt ein Stück mit
+      const fx = L.dx * .45, fy = L.dy * .45;
+      if (Math.abs(fx - L.cdx) > .1 || Math.abs(fy - L.cdy) > .1){
+        L.cdx = Math.abs(fx) < .1 ? 0 : fx; L.cdy = Math.abs(fy) < .1 ? 0 : fy;
+        L.el.style.setProperty('--dx', L.cdx.toFixed(1) + 'px'); L.el.style.setProperty('--dy', L.cdy.toFixed(1) + 'px');
+      }
+    }
+  }
   function draw(now){
     size();
+    const dt = RM ? 1 : Math.min(.033, Math.max(.001, (now - last) / 1000 || .016)); last = now;
     gx += (PX.x - gx) * .05; gy += (PX.y - gy) * .05;
     hot += ((document.body.classList.contains('glow') ? 1 : 0) - hot) * .04;
 
@@ -997,11 +1069,19 @@ function initGL(){
       if (a < .02) continue;
       const r = L.el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
-      const hw = r.width / 2, hh = r.height / 2;
-      gl.uniform4f(pLens.u.uR, (r.left + hw) * dpr, (r.top + hh) * dpr, hw * dpr, hh * dpr);
+      const hw = r.width / 2, hh = r.height / 2, cx = r.left + hw, cy = r.top + hh;
+      if (!RM) physics(L, hw, hh, cx, cy, dt);
+      const S = 1 + .07 * L.s, sig = L.big ? 60 : Math.min(hw, hh) + 10;
+      const rt = (now - L.rip) / 1000, amp = RM || rt > 2.5 ? 0 : .55 * Math.exp(-rt * 2.2);
+      gl.uniform4f(pLens.u.uR, cx * dpr, cy * dpr, hw * dpr, hh * dpr);
       gl.uniform3f(pLens.u.uP, radius(L, r.width, r.height) * dpr, Math.max(9, Math.min(46, Math.min(hw, hh) * .62)) * dpr, a);
-      L.g = L.el.classList.contains('down') ? 1 : (L.g || 0) * .94;   // klingt nach dem Loslassen weich aus
-      let fx = r.left + hw, fy = r.top + hh;
+      gl.uniform4f(pLens.u.uJ, L.ax * dpr, L.ay * dpr, L.dx * dpr, L.dy * dpr);
+      gl.uniform2f(pLens.u.uS, S, S);
+      gl.uniform1f(pLens.u.uSig, sig * dpr);
+      gl.uniform4f(pLens.u.uW, L.rx * dpr, L.ry * dpr, rt * 230 * dpr, amp);
+      gl.uniform1f(pLens.u.uM, (Math.hypot(L.dx, L.dy) + Math.max(hw, hh) * Math.abs(S - 1) + 4) * dpr);
+      L.g = L.el.classList.contains('down') ? 1 : L.g * .94;   // Druck-Leuchten klingt weich aus
+      let fx = cx, fy = cy;
       if (L.g > .01){
         const px = parseFloat(L.el.style.getPropertyValue('--px')), py = parseFloat(L.el.style.getPropertyValue('--py'));
         if (!isNaN(px) && !isNaN(py)){ fx = r.left + r.width * px / 100; fy = r.top + r.height * py / 100; }
