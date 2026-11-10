@@ -1692,7 +1692,15 @@ const golf = (() => {
   function gen(seed, diff){
     const R = rng(seed), c = { walls: [], bumpers: [], sand: [], water: [], boosts: [], mills: [], sliders: [], portals: [] };
     const m = .035, wall = (ax, ay, bx, by) => c.walls.push({ ax, ay, bx, by, w: .011 });
-    wall(m, m, 1 - m, m); wall(1 - m, m, 1 - m, A - m); wall(1 - m, A - m, m, A - m); wall(m, A - m, m, m);
+    // Außenwand als abgerundetes Rechteck, parallel zur Rundung der Glaskachel (30 px Radius, Wand liegt m weiter innen)
+    const rc = Math.max(.03, 30 / W - m), corner = (cx, cy, a0) => {
+      for (let i = 0; i < 6; i++){ const a = a0 + i * Math.PI / 12, b2 = a + Math.PI / 12; wall(cx + Math.cos(a) * rc, cy + Math.sin(a) * rc, cx + Math.cos(b2) * rc, cy + Math.sin(b2) * rc); }
+    };
+    wall(m + rc, m, 1 - m - rc, m); corner(1 - m - rc, m + rc, -Math.PI / 2);
+    wall(1 - m, m + rc, 1 - m, A - m - rc); corner(1 - m - rc, A - m - rc, 0);
+    wall(1 - m - rc, A - m, m + rc, A - m); corner(m + rc, A - m - rc, Math.PI / 2);
+    wall(m, A - m - rc, m, m + rc); corner(m + rc, m + rc, Math.PI);
+    c.nb = c.walls.length;   // so viele Stücke gehören zur Außenwand
     c.tee = { x: .5 + (R() - .5) * .3, y: A - .14 };
     c.hole = { x: .25 + R() * .5, y: .15, r: .034 };
     const forms = ['open', 'zigzag', 'funnel', 'divider', 'moat'];
@@ -1723,7 +1731,7 @@ const golf = (() => {
     const count = 1 + Math.floor(diff * .8 + R() * 2), placed = [];
     const clear = (x, y, rad) => Math.hypot(x - c.tee.x, y - c.tee.y) > rad + .14 && Math.hypot(x - c.hole.x, y - c.hole.y) > rad + .13
       && x - rad > m + .02 && x + rad < 1 - m - .02 && y - rad > m + .02 && y + rad < A - m - .02
-      && c.walls.slice(4).every(w => segDist(x, y, w).d > rad + .05) && placed.every(p => Math.hypot(x - p.x, y - p.y) > rad + p.r + .04)
+      && c.walls.slice(c.nb).every(w => segDist(x, y, w).d > rad + .05) && placed.every(p => Math.hypot(x - p.x, y - p.y) > rad + p.r + .04)
       && c.water.every(r => !inRect(x, y, { x: r.x - rad, y: r.y - rad, w: r.w + 2 * rad, h: r.h + 2 * rad }));
     for (let i = 0; i < count; i++){
       const k = kinds[Math.floor(R() * kinds.length)];
