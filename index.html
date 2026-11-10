@@ -878,17 +878,8 @@ void main(){
   m = mix(m, .9, smoothstep(0., .012, st) * (1. - smoothstep(.05, .062, st)));
   m = mix(m, .7, uHot * .5 * lay(b, vec2(.5,.6), vec2(.5,.4)));
   col = mix(col, vec3(m), uTheme);
+  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;   // gegen Farbstufen
   o = vec4(col, 1.);
-}`;
-
-const GL_COPY_FS = `#version 300 es
-precision mediump float;
-uniform vec2 uRes; uniform sampler2D uBg;
-out vec4 o;
-void main(){
-  vec3 c = texture(uBg, gl_FragCoord.xy / uRes).rgb;
-  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;   // gegen Farbstufen
-  o = vec4(c, 1.);
 }`;
 
 const GL_LENS_VS = `#version 300 es
@@ -1049,9 +1040,8 @@ function initGL(){
     return p;
   };
   const pBg = prog(GL_FULL_VS, GL_BG_FS, ['uRes', 'uPar', 'uT', 'uHot', 'uTheme']);
-  const pCopy = prog(GL_FULL_VS, GL_COPY_FS, ['uRes', 'uBg']);
   const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uW', 'uM', 'uNR[0]', 'uNJ[0]', 'uNQ[0]', 'uNG[0]', 'uNN', 'uK', 'uSelf', 'uBA[0]', 'uBR[0]', 'uNB', 'uGlowC']);
-  if (!pBg || !pCopy || !pLens) return;
+  if (!pBg || !pLens) return;
 
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1097,7 +1087,7 @@ function initGL(){
     const cw = cv.clientWidth, ch = cv.clientHeight;
     if (cw === w && ch === h) return;
     w = cw; h = ch; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    bw = Math.max(1, Math.ceil(cv.width / 4)); bh = Math.max(1, Math.ceil(cv.height / 4));   // 1/4: schärfere Regenbogensäume
+    bw = cv.width; bh = cv.height;   // volle Auflösung: scharfe Kanten (Schwarz-Weiß) würden sonst beim Hochziehen zu Treppen
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, bw, bh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -1156,11 +1146,11 @@ function initGL(){
     gl.uniform1f(pBg.u.uT, RM ? 0 : now / 1000); gl.uniform1f(pBg.u.uHot, hot); gl.uniform1f(pBg.u.uTheme, theme);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    // Hintergrund 1:1 auf den Schirm kopieren (Blit statt zusätzlicher Shader-Runde)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, bw, bh, 0, 0, cv.width, cv.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.useProgram(pCopy);
-    gl.uniform2f(pCopy.u.uRes, cv.width, cv.height); gl.uniform1i(pCopy.u.uBg, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.BLEND);
     gl.useProgram(pLens);
