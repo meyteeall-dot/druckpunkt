@@ -1426,7 +1426,7 @@ function initGL(){
       let a = !L.view ? 1 : L.view === VF.cur ? k : L.view === VF.prev ? 1 - k : 0;
       if (L.screen) a *= L.screen === SF.cur ? k2 : L.screen === SF.prev ? 1 - k2 : 0;
       if (L.el.dataset.dim) a *= .45;
-      if (a < .02 || L.el.dataset.hide) continue;
+      if (a < .02 || L.el.closest('[data-hide]')) continue;   // auch Gläser in versteckten Flächen (Regler im geschlossenen Panel)
       const r = L.el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
       const hw = r.width / 2, hh = r.height / 2;
