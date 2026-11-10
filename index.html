@@ -210,7 +210,8 @@ body:not([data-screen=home]) .brand .dot{display:none}   /* Platz für den Zurü
 .gmode b{font-size:16px;font-weight:800}
 .gmode span{grid-column:1;font-size:12px;color:var(--muted)}
 .gmode i{grid-row:1 / 3;grid-column:2;font-style:normal;font-size:12px;font-weight:700;color:var(--accent-hot);font-variant-numeric:tabular-nums}
-.golfbar{flex:none;display:flex;justify-content:center;gap:12px}
+.golfbar{flex:none;display:flex;justify-content:center;gap:10px}
+#g3d.on{color:var(--accent-hot)}
 /* Nur wenn ein Bereich wirklich scrollt: Inhalt läuft an Ober- und Unterkante auf 14 px weich aus, genau wie sein Glas */
 .scrolly{-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent)}
 .view.scrolly,.home.scrolly,.games.scrolly{padding-top:14px;padding-bottom:14px}
@@ -443,6 +444,7 @@ body:not([data-screen=home]) .brand .dot{display:none}   /* Platz für den Zurü
           <button class="gmode glass" data-m="round"><b>Runde</b><span>9 Löcher, Par schlagen</span><i id="gb-round">–</i></button>
           <button class="gmode glass" data-m="endless"><b>Endlos</b><span>3 Bälle, so weit du kommst</span><i id="gb-endless">–</i></button>
           <button class="gmode glass" data-m="daily"><b>Tagesplatz</b><span>Jeden Tag ein fester Platz</span><i id="gb-daily">–</i></button>
+          <button class="gmode glass" data-m="expedition"><b>Expedition</b><span>3 große Karten, mit 2 Fingern zoomen</span><i id="gb-expedition">–</i></button>
         </div>
         <div class="gsec" id="gres" hidden>
           <h3 id="gres-title">Runde beendet</h3>
@@ -453,7 +455,7 @@ body:not([data-screen=home]) .brand .dot{display:none}   /* Platz für den Zurü
         </div>
       </div>
     </div>
-    <div class="golfbar"><button class="pill glass" id="gmenu">Menü</button><button class="pill glass" id="gtee">Abschlag +1</button></div>
+    <div class="golfbar"><button class="pill glass" id="gmenu">Menü</button><button class="pill glass" id="gtee">Abschlag +1</button><button class="pill glass" id="g3d" aria-pressed="false">3D</button><button class="pill glass" id="gmap" hidden>Karte</button></div>
   </section>
   </div>
 
@@ -1667,19 +1669,23 @@ for (let i = 0; i < 6; i++){
 }
 
 /* =================== Minigolf ===================
-   Welt: Breite 1, Höhe A (Seitenverhältnis des Spielfelds). Jedes Loch entsteht aus einem Startwert:
-   Grundform (offen, Zickzack, Trichter, Mittelwand, Wassergraben) plus Hindernisse je nach Schwierigkeit.
-   Alles in der Akzentfarbe der Farbwelt. Schlag wie mit einer Schleuder: ziehen, zielen, loslassen. */
+   Welt in Einheiten der Spielfeldbreite. Normales Loch: 1 x A (passt genau ins Feld). Expedition: große Labyrinth-Karte,
+   Kamera mit zwei Fingern zoomen/verschieben. Optional leicht geneigter 3D-Blick (Wände mit Höhe, Ball mit Schatten).
+   Hindernisse: Bumper, Sand, Eis, Wasser, Beschleuniger, Laufband, Strudel, Schanze (Sprung über Wände), Windmühle,
+   Schieber, Tor (öffnet im Takt), Portale. Alles in der Akzentfarbe. Schlag wie mit einer Schleuder. */
 const golf = (() => {
   const box = $('#golfbox'), cv = $('#golfcv'), g = cv.getContext('2d'), ov = $('#golfov');
-  const secModes = $('#gmodes'), secRes = $('#gres');
-  let W = 1, H = 1, A = 1.4, DPR = 1, run = false, last = 0, acc = '255,138,61';
-  const BR = .021, VMAX = 2.7, MAXS = 10, PULL = .38;   // Ballradius, Höchsttempo (Breiten/s), Schlaglimit, Zugweg für volle Kraft
-  const st = { mode: null, n: 0, holes: 9, seed: 1, lives: 3, card: [], c: null, b: null, strokes: 0, aim: null, busy: false, lastPos: null, trail: [], t: 0 };
+  const secModes = $('#gmodes'), secRes = $('#gres'), mapBtn = $('#gmap'), tiltBtn = $('#g3d');
+  let W = 1, H = 1, DPR = 1, run = false, last = 0, acc = '255,138,61', A = 1.4, flameSp = null;
+  const BR = .021, VMAX = 2.7, PULL = .38, WALLH = .045, GRAV = 6.5, TILT = 24 * Math.PI / 180;
+  const st = { mode: null, n: 0, holes: 9, seed: 1, lives: 3, card: [], c: null, b: null, strokes: 0, aim: null, busy: false,
+    lastPos: null, trail: [], fx: [], t: 0, cam: { x: .5, y: .7, z: 1 }, camAuto: true, overview: false, tilt: 0 };
   let best = {}; try { best = JSON.parse(localStorage.getItem('druckpunkt.golf')) || {}; } catch (_) {}
+  let want3d = false; try { want3d = localStorage.getItem('druckpunkt.golf3d') === '1'; } catch (_) {}
   const save = () => { try { localStorage.setItem('druckpunkt.golf', JSON.stringify(best)); } catch (_) {} };
   const accRGB = () => getComputedStyle(document.body).getPropertyValue('--acc').trim() || '255,138,61';
   const relTxt = d => d === 0 ? '±0' : (d > 0 ? '+' : '') + d;
+  const maxStrokes = () => st.c && st.c.big ? 15 : 10;
 
   function rng(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function segDist(px, py, w){
@@ -1687,78 +1693,144 @@ const golf = (() => {
     const qx = w.ax + vx * t, qy = w.ay + vy * t; return { d: Math.hypot(px - qx, py - qy), qx, qy };
   }
   const inRect = (x, y, r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+  const local = (x, y, o) => { const px = x - o.x, py = y - o.y; return { u: px * o.dx + py * o.dy, v: -px * o.dy + py * o.dx }; };   // Koordinaten längs/quer eines gerichteten Feldes
+  const inBand = (x, y, o) => { const l = local(x, y, o); return Math.abs(l.u) < o.l / 2 && Math.abs(l.v) < o.w / 2; };
 
-  // ---------- Kurs erzeugen ----------
-  function gen(seed, diff){
-    const R = rng(seed), c = { walls: [], bumpers: [], sand: [], water: [], boosts: [], mills: [], sliders: [], portals: [] };
-    const m = .035, wall = (ax, ay, bx, by) => c.walls.push({ ax, ay, bx, by, w: .011 });
-    // Außenwand als abgerundetes Rechteck, parallel zur Rundung der Glaskachel (30 px Radius, Wand liegt m weiter innen)
-    const rc = Math.max(.03, 30 / W - m), corner = (cx, cy, a0) => {
-      for (let i = 0; i < 6; i++){ const a = a0 + i * Math.PI / 12, b2 = a + Math.PI / 12; wall(cx + Math.cos(a) * rc, cy + Math.sin(a) * rc, cx + Math.cos(b2) * rc, cy + Math.sin(b2) * rc); }
+  // ---------- Kurs: gemeinsame Bausteine ----------
+  function course(wx, wy){
+    const c = { wx, wy, walls: [], gates: [], bumpers: [], sand: [], ice: [], water: [], boosts: [], belts: [], vortex: [], ramps: [], mills: [], sliders: [], portals: [] };
+    const m = .035, rc = Math.max(.03, 30 / W - m);   // Außenwand: abgerundet wie die Glaskachel
+    const wall = (ax, ay, bx, by) => c.walls.push({ ax, ay, bx, by, w: .011 });
+    const corner = (cx, cy, a0) => { for (let i = 0; i < 6; i++){ const a = a0 + i * Math.PI / 12, b = a + Math.PI / 12; wall(cx + Math.cos(a) * rc, cy + Math.sin(a) * rc, cx + Math.cos(b) * rc, cy + Math.sin(b) * rc); } };
+    wall(m + rc, m, wx - m - rc, m); corner(wx - m - rc, m + rc, -Math.PI / 2);
+    wall(wx - m, m + rc, wx - m, wy - m - rc); corner(wx - m - rc, wy - m - rc, 0);
+    wall(wx - m - rc, wy - m, m + rc, wy - m); corner(m + rc, wy - m - rc, Math.PI / 2);
+    wall(m, wy - m - rc, m, m + rc); corner(m + rc, m + rc, Math.PI);
+    c.nb = c.walls.length; c.m = m; c.wall = wall;
+    return c;
+  }
+  // Hindernis an freier Stelle (in einem Bereich) platzieren
+  function placer(c, R){
+    const placed = [];
+    const clear = (x, y, rad) => Math.hypot(x - c.tee.x, y - c.tee.y) > rad + .14 && Math.hypot(x - c.hole.x, y - c.hole.y) > rad + .13
+      && x - rad > c.m + .02 && x + rad < c.wx - c.m - .02 && y - rad > c.m + .02 && y + rad < c.wy - c.m - .02
+      && c.walls.slice(c.nb).every(w => segDist(x, y, w).d > rad + .05) && c.gates.every(w => segDist(x, y, w).d > rad + .05)
+      && placed.every(p => Math.hypot(x - p.x, y - p.y) > rad + p.r + .04)
+      && c.water.every(r => !inRect(x, y, { x: r.x - rad, y: r.y - rad, w: r.w + 2 * rad, h: r.h + 2 * rad }));
+    const dirTo = (x, y, spread) => { const a = Math.atan2(c.hole.y - y, c.hole.x - x) + (R() - .5) * spread; return [Math.cos(a), Math.sin(a)]; };
+    return function place(k, area){
+      for (let tries = 0; tries < 40; tries++){
+        const x = area.x + R() * area.w, y = area.y + R() * area.h;
+        if (k === 'bumper'){ const r = .035 + R() * .025; if (!clear(x, y, r)) continue; c.bumpers.push({ x, y, r, hit: 0 }); placed.push({ x, y, r }); }
+        else if (k === 'sand' || k === 'water' || k === 'ice'){
+          const w = .14 + R() * .2, h = .08 + R() * .1, rad = Math.hypot(w, h) / 2; if (!clear(x, y, rad)) continue;
+          c[k].push({ x: x - w / 2, y: y - h / 2, w, h }); placed.push({ x, y, r: rad });
+        }
+        else if (k === 'boost'){ const r = .07; if (!clear(x, y, r)) continue; const [dx, dy] = dirTo(x, y, 1.2); c.boosts.push({ x, y, r, dx, dy }); placed.push({ x, y, r }); }
+        else if (k === 'belt'){ const l = .22, w = .08; if (!clear(x, y, l / 2)) continue; const [dx, dy] = dirTo(x, y, 2.4); c.belts.push({ x, y, dx, dy, l, w }); placed.push({ x, y, r: l / 2 }); }
+        else if (k === 'vortex'){ const r = .1; if (!clear(x, y, r)) continue; c.vortex.push({ x, y, r, s: R() < .5 ? -1 : 1 }); placed.push({ x, y, r }); }
+        else if (k === 'ramp'){ const l = .12, w = .1; if (!clear(x, y, .08)) continue; const [dx, dy] = dirTo(x, y, .6); c.ramps.push({ x, y, dx, dy, l, w }); placed.push({ x, y, r: .08 }); }
+        else if (k === 'mill'){ const len = .13 + R() * .04; if (!clear(x, y, len)) continue; c.mills.push({ x, y, len, w: .012, spd: (R() < .5 ? -1 : 1) * (1.2 + R() * 1.2), a: R() * 6.28 }); placed.push({ x, y, r: len }); }
+        else if (k === 'slider'){ const span = .2; if (!clear(x, y, span + .05)) continue; c.sliders.push({ x, y, span, len: .1, w: .012, spd: 1 + R(), ph: R() * 6.28 }); placed.push({ x, y, r: span + .05 }); }
+        else if (k === 'portal'){
+          const r = .04, x2 = area.x2 != null ? area.x2 + R() * area.w : c.m + .1 + R() * (c.wx - 2 * c.m - .2), y2 = area.y2 != null ? area.y2 + R() * area.h : c.m + .2 + R() * (c.wy - 2 * c.m - .4);
+          if (!clear(x, y, r) || !clear(x2, y2, r) || Math.hypot(x - x2, y - y2) < .3) continue;
+          c.portals.push({ a: { x, y }, b: { x: x2, y: y2 }, r }); placed.push({ x, y, r }, { x: x2, y: y2, r });
+        }
+        return true;
+      }
+      return false;
     };
-    wall(m + rc, m, 1 - m - rc, m); corner(1 - m - rc, m + rc, -Math.PI / 2);
-    wall(1 - m, m + rc, 1 - m, A - m - rc); corner(1 - m - rc, A - m - rc, 0);
-    wall(1 - m - rc, A - m, m + rc, A - m); corner(m + rc, A - m - rc, Math.PI / 2);
-    wall(m, A - m - rc, m, m + rc); corner(m + rc, m + rc, Math.PI);
-    c.nb = c.walls.length;   // so viele Stücke gehören zur Außenwand
+  }
+  const KINDS = diff => ['bumper', 'sand', 'ice'].concat(diff >= 2 ? ['water', 'boost', 'ramp', 'belt'] : [], diff >= 3 ? ['mill', 'slider', 'vortex'] : [], diff >= 4 ? ['portal', 'mill', 'vortex'] : []);
+
+  // ---------- normales Loch (passt genau ins Feld) ----------
+  function gen(seed, diff){
+    const R = rng(seed), c = course(1, A), m = c.m, wall = c.wall;
     c.tee = { x: .5 + (R() - .5) * .3, y: A - .14 };
     c.hole = { x: .25 + R() * .5, y: .15, r: .034 };
     const forms = ['open', 'zigzag', 'funnel', 'divider', 'moat'];
     const form = forms[Math.floor(R() * Math.min(forms.length, 2 + diff))];
     let par = 2;
     if (form === 'zigzag'){
-      const n = diff > 2 ? 3 : 2; let left = R() < .5;
+      const n = diff > 2 ? 3 : 2; let left = R() < .5; const ws = [];
       for (let i = 0; i < n; i++){
         const y = .34 + (A - .66) * (i / (n - 1)), len = .6 + R() * .08;
-        left ? wall(m, y, len, y) : wall(1 - len, y, 1 - m, y); left = !left;
+        const w = left ? { ax: m, ay: y, bx: len, by: y } : { ax: 1 - len, ay: y, bx: 1 - m, by: y };
+        wall(w.ax, w.ay, w.bx, w.by); ws.push({ ...w, left, y, len }); left = !left;
       }
-      c.hole.x = left ? .2 + R() * .2 : .6 + R() * .2;   // Loch über der letzten Lücke
+      c.hole.x = left ? .2 + R() * .2 : .6 + R() * .2;
       par += n > 2 ? 2 : 1;
+      // Schanze als Abkürzung: unter der untersten Wand, zeigt nach oben über sie hinweg
+      const lw = ws[ws.length - 1];
+      if (diff >= 2 && R() < .75) c.ramps.push({ x: lw.left ? .15 + R() * (lw.len - .25) : 1 - lw.len + .1 + R() * (lw.len - .25), y: lw.y + .15, dx: 0, dy: -1, l: .12, w: .1 });
+      // Tor in einer Lücke: öffnet und schließt im Takt
+      if (diff >= 3 && R() < .6){ const gw = ws[0]; c.gates.push(gw.left ? { ax: gw.len + .02, ay: gw.y, bx: 1 - m, by: gw.y, w: .011, spd: 1.6 + R(), ph: R() * 6.28 } : { ax: m, ay: gw.y, bx: 1 - gw.len - .02, by: gw.y, w: .011, spd: 1.6 + R(), ph: R() * 6.28 }); }
     } else if (form === 'funnel'){
       c.hole.x = .4 + R() * .2;
       wall(m + .02, .52, c.hole.x - .13, .3); wall(1 - m - .02, .52, c.hole.x + .13, .3);
       par += 1;
     } else if (form === 'divider'){
       wall(.5, .34, .5, A - .36); c.hole.x = .5; par += 1;
+      if (diff >= 2 && R() < .6) c.ramps.push({ x: .38, y: A * .55, dx: 1, dy: 0, l: .12, w: .1 });   // Sprung über die Mittelwand
     } else if (form === 'moat'){
-      const h = c.hole, s = .1, open = Math.floor(R() * 3);   // eine Seite des Grabens bleibt offen
+      const h = c.hole, s = .1, open = Math.floor(R() * 3);
       if (open !== 0) c.water.push({ x: h.x - s - .07, y: h.y - .07, w: .07, h: s * 2 + .07 });
       if (open !== 1) c.water.push({ x: h.x + s, y: h.y - .07, w: .07, h: s * 2 + .07 });
       if (open !== 2) c.water.push({ x: h.x - s, y: h.y + s, w: s * 2, h: .07 });
       par += 1;
     }
-    const kinds = ['bumper', 'sand'].concat(diff >= 2 ? ['water', 'boost', 'bumper'] : [], diff >= 3 ? ['mill', 'slider'] : [], diff >= 4 ? ['portal', 'mill'] : []);
-    const count = 1 + Math.floor(diff * .8 + R() * 2), placed = [];
-    const clear = (x, y, rad) => Math.hypot(x - c.tee.x, y - c.tee.y) > rad + .14 && Math.hypot(x - c.hole.x, y - c.hole.y) > rad + .13
-      && x - rad > m + .02 && x + rad < 1 - m - .02 && y - rad > m + .02 && y + rad < A - m - .02
-      && c.walls.slice(c.nb).every(w => segDist(x, y, w).d > rad + .05) && placed.every(p => Math.hypot(x - p.x, y - p.y) > rad + p.r + .04)
-      && c.water.every(r => !inRect(x, y, { x: r.x - rad, y: r.y - rad, w: r.w + 2 * rad, h: r.h + 2 * rad }));
-    for (let i = 0; i < count; i++){
-      const k = kinds[Math.floor(R() * kinds.length)];
-      for (let tries = 0; tries < 40; tries++){
-        const x = .12 + R() * .76, y = .28 + R() * (A - .56);
-        if (k === 'bumper'){ const r = .035 + R() * .025; if (!clear(x, y, r)) continue; c.bumpers.push({ x, y, r, hit: 0 }); placed.push({ x, y, r }); }
-        else if (k === 'sand' || k === 'water'){
-          const w = .14 + R() * .2, h = .08 + R() * .1, rad = Math.hypot(w, h) / 2;
-          if (!clear(x, y, rad)) continue;
-          (k === 'sand' ? c.sand : c.water).push({ x: x - w / 2, y: y - h / 2, w, h }); placed.push({ x, y, r: rad });
-        }
-        else if (k === 'boost'){
-          const r = .07; if (!clear(x, y, r)) continue;
-          const an = Math.atan2(c.hole.y - y, c.hole.x - x) + (R() - .5) * 1.2;
-          c.boosts.push({ x, y, r, dx: Math.cos(an), dy: Math.sin(an) }); placed.push({ x, y, r });
-        }
-        else if (k === 'mill'){ const len = .13 + R() * .04; if (!clear(x, y, len)) continue; c.mills.push({ x, y, len, w: .012, spd: (R() < .5 ? -1 : 1) * (1.2 + R() * 1.2), a: R() * 6.28 }); placed.push({ x, y, r: len }); }
-        else if (k === 'slider'){ const span = .2; if (!clear(x, y, span + .05)) continue; c.sliders.push({ x, y, span, len: .1, w: .012, spd: 1 + R(), ph: R() * 6.28 }); placed.push({ x, y, r: span + .05 }); }
-        else if (k === 'portal'){
-          const r = .04, x2 = .12 + R() * .76, y2 = .28 + R() * (A - .56);
-          if (!clear(x, y, r) || !clear(x2, y2, r) || Math.hypot(x - x2, y - y2) < .3) continue;
-          c.portals.push({ a: { x, y }, b: { x: x2, y: y2 }, r }); placed.push({ x, y, r }, { x: x2, y: y2, r });
-        }
-        break;
-      }
-    }
+    const kinds = KINDS(diff), place = placer(c, R), count = 2 + Math.floor(diff * .9 + R() * 2);
+    for (let i = 0; i < count; i++) place(kinds[Math.floor(R() * kinds.length)], { x: .12, y: .28, w: .76, h: A - .56 });
     c.par = Math.min(5, par + (diff >= 3 ? 1 : 0));
+    return c;
+  }
+
+  // ---------- Expedition: große Labyrinth-Karte ----------
+  function genBig(seed, n){
+    const R = rng(seed), cols = 4, rows = 6, cw = .6, ch = .6, c = course(cols * cw, rows * ch), m = c.m;
+    c.big = true;
+    // Labyrinth: Tiefensuche, dann ein paar Wände zusätzlich öffnen (mehrere Wege)
+    const id = (i, j) => j * cols + i, seen = new Set(), open = new Set(), key = (a, b) => a < b ? a + ':' + b : b + ':' + a;
+    const stack = [[0, rows - 1]]; seen.add(id(0, rows - 1));
+    while (stack.length){
+      const [i, j] = stack[stack.length - 1], nb = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < cols && b < rows && !seen.has(id(a, b)));
+      if (!nb.length){ stack.pop(); continue; }
+      const [a, b] = nb[Math.floor(R() * nb.length)]; open.add(key(id(i, j), id(a, b))); seen.add(id(a, b)); stack.push([a, b]);
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++){
+      if (i + 1 < cols && R() < .18) open.add(key(id(i, j), id(i + 1, j)));
+      if (j + 1 < rows && R() < .18) open.add(key(id(i, j), id(i, j + 1)));
+    }
+    const inner = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++){
+      if (i + 1 < cols && !open.has(key(id(i, j), id(i + 1, j)))) inner.push({ ax: (i + 1) * cw, ay: j * ch + .02, bx: (i + 1) * cw, by: (j + 1) * ch - .02, nx: 1, ny: 0, i, j });
+      if (j + 1 < rows && !open.has(key(id(i, j), id(i, j + 1)))) inner.push({ ax: i * cw + .02, ay: (j + 1) * ch, bx: (i + 1) * cw - .02, by: (j + 1) * ch, nx: 0, ny: 1, i, j });
+    }
+    inner.forEach(w => c.wall(w.ax, w.ay, w.bx, w.by));
+    // Entfernung vom Start (Breitensuche); Loch im entferntesten Raum
+    const dist = new Map([[id(0, rows - 1), 0]]), q = [[0, rows - 1]];
+    while (q.length){ const [i, j] = q.shift(), d = dist.get(id(i, j));
+      [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].forEach(([a, b]) => { if (a < 0 || b < 0 || a >= cols || b >= rows || dist.has(id(a, b)) || !open.has(key(id(i, j), id(a, b)))) return; dist.set(id(a, b), d + 1); q.push([a, b]); }); }
+    let far = id(0, rows - 1); dist.forEach((d, k) => { if (d > dist.get(far)) far = k; });
+    const fi = far % cols, fj = Math.floor(far / cols);
+    c.tee = { x: cw * .5, y: (rows - .5) * ch };
+    c.hole = { x: (fi + .5) * cw + (R() - .5) * .15, y: (fj + .5) * ch + (R() - .5) * .15, r: .034 };
+    const place = placer(c, R), kinds = KINDS(3 + Math.min(1, n));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++){
+      if ((i === 0 && j === rows - 1) || id(i, j) === far) continue;
+      const area = { x: i * cw + .1, y: j * ch + .1, w: cw - .2, h: ch - .2 };
+      if (R() < .75) place(kinds[Math.floor(R() * kinds.length)], area);
+      if (R() < .3) place(kinds[Math.floor(R() * kinds.length)], area);
+    }
+    // Schanzen als Abkürzungen über Wände (Ball springt in den Nachbarraum)
+    inner.filter(() => R() < .22).slice(0, 4).forEach(w => {
+      const mx = (w.ax + w.bx) / 2, my = (w.ay + w.by) / 2, s = R() < .5 ? 1 : -1;
+      const r = { x: mx - w.nx * s * .16, y: my - w.ny * s * .16, dx: w.nx * s, dy: w.ny * s, l: .12, w: .1 };
+      if (r.x > m + .08 && r.x < c.wx - m - .08 && r.y > m + .08 && r.y < c.wy - m - .08 && Math.hypot(r.x - c.tee.x, r.y - c.tee.y) > .2) c.ramps.push(r);
+    });
+    place('portal', { x: cw * .2, y: (rows - 2) * ch, w: cw * 1.6, h: ch * .8, x2: (cols - 2) * cw, y2: ch * .2 });   // Portal von unten links nach oben rechts
+    c.par = 2 + Math.ceil(dist.get(far) * .75);
     return c;
   }
 
@@ -1768,6 +1840,8 @@ const golf = (() => {
   const sfxBump = () => { tone({ f: 880, f2: 1320, t: .12, v: .12, send: .3 }); buzz(10); };
   const sfxLip = () => { tone({ f: 660, f2: 500, t: .09, v: .1, send: .2 }); buzz(6); };
   const sfxPortal = () => { tone({ f: 300, f2: 1200, t: .25, v: .1, send: .5 }); buzz(12); };
+  const sfxJump = () => { tone({ f: 260, f2: 720, t: .22, v: .14, send: .3 }); hiss({ type: 'bandpass', f: 1800, f2: 3600, t: .25, v: .12, send: .2 }); buzz(14); };
+  const sfxLand = v => { tone({ f: 90, f2: 55, t: .16, v: Math.min(.5, .15 + v * .2), send: .1 }); buzz(Math.round(10 + v * 8)); };
 
   // ---------- Physik ----------
   function step(dt){
@@ -1775,13 +1849,30 @@ const golf = (() => {
     c.mills.forEach(mm => mm.a += mm.spd * dt);
     c.bumpers.forEach(p => p.hit = Math.max(0, p.hit - dt * 3));
     if (!b || b.sunk) return;
-    if (Math.hypot(b.vx, b.vy) < .015){ b.vx = b.vy = 0; b.moving = false; return; }
-    const f = Math.exp(-(c.sand.some(r => inRect(b.x, b.y, r)) ? 4.2 : .95) * dt); b.vx *= f; b.vy *= f;   // Sand bremst stark
-    c.boosts.forEach(p => { if (Math.hypot(b.x - p.x, b.y - p.y) < p.r){ b.vx += p.dx * 3.2 * dt; b.vy += p.dy * 3.2 * dt; } });
-    const h = c.hole;
-    if (Math.hypot(b.x - h.x, b.y - h.y) < h.r * 2 && Math.hypot(b.vx, b.vy) < 1.1){ b.vx += (h.x - b.x) * 9 * dt; b.vy += (h.y - b.y) * 9 * dt; }   // Mulde am Loch
+    // Flug (Schanze): Schwerkraft, Landung mit kleinem Aufsetzer
+    if (b.z > 0 || b.vz > 0){
+      b.vz -= GRAV * dt; b.z += b.vz * dt;
+      if (b.z <= 0){ b.z = 0; if (b.vz < -.8){ sfxLand(-b.vz); b.vz = -b.vz * .25; } else b.vz = 0; }
+    }
+    const air = b.z > WALLH * .8, sp0 = Math.hypot(b.vx, b.vy);
+    if (sp0 < .015 && !b.z && !b.vz){ b.vx = b.vy = 0; b.moving = false; return; }
+    b.moving = true;
+    if (!air){
+      const k = c.sand.some(r => inRect(b.x, b.y, r)) ? 4.2 : c.ice.some(r => inRect(b.x, b.y, r)) ? .22 : .95;
+      const f = Math.exp(-k * dt); b.vx *= f; b.vy *= f;
+      c.boosts.forEach(p => { if (Math.hypot(b.x - p.x, b.y - p.y) < p.r){ b.vx += p.dx * 3.2 * dt; b.vy += p.dy * 3.2 * dt; } });
+      c.belts.forEach(p => { if (inBand(b.x, b.y, p)){ b.vx += p.dx * 2.4 * dt; b.vy += p.dy * 2.4 * dt; } });
+      c.vortex.forEach(p => { const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy); if (d < p.r && d > .002){ const f2 = (1 - d / p.r) * 3.2 * dt; b.vx += (dx / d * 1 - dy / d * .7 * p.s) * f2; b.vy += (dy / d * 1 + dx / d * .7 * p.s) * f2; } });
+      if (!b.rampCd) for (const r of c.ramps){   // Schanze: über die Oberkante mit Tempo -> Absprung
+        const l = local(b.x, b.y, r), along = b.vx * r.dx + b.vy * r.dy;
+        if (Math.abs(l.v) < r.w / 2 && l.u > r.l / 2 - .03 && l.u < r.l / 2 + .01 && along > .45){ b.vz = along * 1.25; b.z = .001; b.rampCd = .35; sfxJump(); break; }
+      }
+      const h = c.hole;
+      if (Math.hypot(b.x - h.x, b.y - h.y) < h.r * 2 && sp0 < 1.1){ b.vx += (h.x - b.x) * 9 * dt; b.vy += (h.y - b.y) * 9 * dt; }
+    }
+    b.rampCd = Math.max(0, (b.rampCd || 0) - dt);
     b.x += b.vx * dt; b.y += b.vy * dt;
-    const hit = (w, svx = 0, svy = 0, e = .78) => {   // Kapsel (Wand, Schieber, Mühlenflügel); svx/svy: Tempo der Oberfläche
+    const hit = (w, svx = 0, svy = 0, e = .78) => {
       const s = segDist(b.x, b.y, w), rr = BR + w.w;
       if (s.d >= rr || s.d === 0) return;
       const nx = (b.x - s.qx) / s.d, ny = (b.y - s.qy) / s.d;
@@ -1789,61 +1880,77 @@ const golf = (() => {
       const vn = (b.vx - svx) * nx + (b.vy - svy) * ny;
       if (vn < 0){ b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; sfxHit(-vn); }
     };
-    c.walls.forEach(w => hit(w));
-    c.sliders.forEach(sl => {
-      const ph = st.t * sl.spd + sl.ph, off = Math.sin(ph) * sl.span, v = Math.cos(ph) * sl.span * sl.spd;
-      hit({ ax: sl.x + off - sl.len / 2, ay: sl.y, bx: sl.x + off + sl.len / 2, by: sl.y, w: sl.w }, v, 0, .9);
-    });
-    c.mills.forEach(mm => { for (let j = 0; j < 2; j++){
-      const an = mm.a + j * Math.PI / 2, cx = Math.cos(an) * mm.len, cy = Math.sin(an) * mm.len;
-      const seg = { ax: mm.x - cx, ay: mm.y - cy, bx: mm.x + cx, by: mm.y + cy, w: mm.w }, s = segDist(b.x, b.y, seg);
-      hit(seg, -(s.qy - mm.y) * mm.spd, (s.qx - mm.x) * mm.spd, .9);
-    } });
-    c.bumpers.forEach(p => {
-      const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy), rr = BR + p.r;
-      if (d >= rr || d === 0) return;
-      const nx = dx / d, ny = dy / d; b.x = p.x + nx * rr; b.y = p.y + ny * rr;
-      const vn = b.vx * nx + b.vy * ny;
-      if (vn < 0){
-        b.vx -= 2.25 * vn * nx; b.vy -= 2.25 * vn * ny;   // federt mit Schwung zurück
-        const s2 = Math.hypot(b.vx, b.vy); if (s2 > VMAX){ b.vx *= VMAX / s2; b.vy *= VMAX / s2; }
-        p.hit = 1; sfxBump();
-      }
-    });
-    b.pc = Math.max(0, (b.pc || 0) - dt);
-    if (!b.pc) for (const pt of c.portals) for (const [p, q] of [[pt.a, pt.b], [pt.b, pt.a]])
-      if (Math.hypot(b.x - p.x, b.y - p.y) < pt.r){ b.x = q.x + b.vx * .03; b.y = q.y + b.vy * .03; b.pc = .6; sfxPortal(); return; }
-    if (c.water.some(r => inRect(b.x, b.y, r))) return splash();
-    const hd = Math.hypot(b.x - h.x, b.y - h.y), sp = Math.hypot(b.vx, b.vy);
-    if (hd < h.r){
-      if (sp < 1.25) sink();
-      else if (!b.lip){ b.lip = 1; b.vx += (b.y - h.y) * 3; b.vy -= (b.x - h.x) * 3; sfxLip(); }   // zu schnell: springt über die Lochkante
-    } else b.lip = 0;
+    c.walls.slice(0, c.nb).forEach(w => hit(w));   // Außenwand hält auch im Flug
+    if (!air){
+      c.walls.slice(c.nb).forEach(w => hit(w));
+      c.gates.forEach(gt => { if (Math.sin(st.t * gt.spd + gt.ph) > -.15) hit(gt); });
+      c.sliders.forEach(sl => { const ph = st.t * sl.spd + sl.ph, off = Math.sin(ph) * sl.span; hit({ ax: sl.x + off - sl.len / 2, ay: sl.y, bx: sl.x + off + sl.len / 2, by: sl.y, w: sl.w }, Math.cos(ph) * sl.span * sl.spd, 0, .9); });
+      c.mills.forEach(mm => { for (let j = 0; j < 2; j++){
+        const an = mm.a + j * Math.PI / 2, cx = Math.cos(an) * mm.len, cy = Math.sin(an) * mm.len;
+        const seg = { ax: mm.x - cx, ay: mm.y - cy, bx: mm.x + cx, by: mm.y + cy, w: mm.w }, s = segDist(b.x, b.y, seg);
+        hit(seg, -(s.qy - mm.y) * mm.spd, (s.qx - mm.x) * mm.spd, .9);
+      } });
+      c.bumpers.forEach(p => {
+        const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy), rr = BR + p.r;
+        if (d >= rr || d === 0) return;
+        const nx = dx / d, ny = dy / d; b.x = p.x + nx * rr; b.y = p.y + ny * rr;
+        const vn = b.vx * nx + b.vy * ny;
+        if (vn < 0){ b.vx -= 2.25 * vn * nx; b.vy -= 2.25 * vn * ny; const s2 = Math.hypot(b.vx, b.vy); if (s2 > VMAX){ b.vx *= VMAX / s2; b.vy *= VMAX / s2; } p.hit = 1; sfxBump(); }
+      });
+      b.pc = Math.max(0, (b.pc || 0) - dt);
+      if (!b.pc) for (const pt of c.portals) for (const [p, q] of [[pt.a, pt.b], [pt.b, pt.a]])
+        if (Math.hypot(b.x - p.x, b.y - p.y) < pt.r){ b.x = q.x + b.vx * .03; b.y = q.y + b.vy * .03; b.pc = .6; sfxPortal(); return; }
+      if (!b.z && c.water.some(r => inRect(b.x, b.y, r))) return splash();
+      const h = c.hole, hd = Math.hypot(b.x - h.x, b.y - h.y), sp = Math.hypot(b.vx, b.vy);
+      if (hd < h.r && !b.z){ if (sp < 1.25) sink(); else if (!b.lip){ b.lip = 1; b.vx += (b.y - h.y) * 3; b.vy -= (b.x - h.x) * 3; sfxLip(); } }
+      else b.lip = 0;
+    }
+  }
+
+  // ---------- Flammen: beim starken Zielen um den Ball, nach starkem Schuss als Spur ----------
+  function flames(dt){
+    const b = st.b; if (!b) return;
+    const spawn = (n, sp) => { for (let i = 0; i < n; i++){ const a = Math.random() * 6.283; st.fx.push({ x: b.x + Math.cos(a) * BR * 1.2, y: b.y + Math.sin(a) * BR * 1.2, z: b.z + Math.random() * .01,
+      vx: Math.cos(a) * sp - b.vx * .15, vy: Math.sin(a) * sp - b.vy * .15, vz: .12 + Math.random() * .15, life: .35 + Math.random() * .3, max: .65, s: .012 + Math.random() * .012 }); } };
+    if (st.aim && st.aim.pw > .45) spawn(Math.round((st.aim.pw - .45) * 7 + Math.random()), .06);
+    const sp = Math.hypot(b.vx, b.vy);
+    if (b.moving && sp > 1.5) spawn(Math.round((sp - 1.5) * 4 + Math.random()), .03);
+    for (let i = st.fx.length - 1; i >= 0; i--){ const f = st.fx[i]; f.life -= dt; if (f.life <= 0){ st.fx.splice(i, 1); continue; } f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vx *= .92; f.vy *= .92; }
+    if (st.fx.length > 260) st.fx.splice(0, st.fx.length - 260);
+  }
+  function makeFlame(){
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,250,240,1)'); gr.addColorStop(.25, `rgba(${acc},.9)`); gr.addColorStop(.6, `rgba(${acc},.25)`); gr.addColorStop(1, `rgba(${acc},0)`);
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); flameSp = c;
   }
 
   // ---------- Ablauf ----------
   function hud(){
     roK.textContent = 'Minigolf';
     const rel = st.card.reduce((a, x) => a + x.s - x.par, 0);
-    const left = st.mode === 'endless' ? `Loch ${st.n + 1} · Bälle ${st.lives}` : `Loch ${st.n + 1}/${st.holes} · ${relTxt(rel)}`;
+    const left = st.mode === 'endless' ? `Loch ${st.n + 1} · Bälle ${st.lives}` : st.mode === 'expedition' ? `Karte ${st.n + 1}/${st.holes} · ${relTxt(rel)}` : `Loch ${st.n + 1}/${st.holes} · ${relTxt(rel)}`;
     readout(`${left} · Par ${st.c.par}`, `Schlag ${st.strokes}`);
   }
   function newHole(n){
     st.n = n;
-    const diff = st.mode === 'endless' ? Math.min(4, 1 + Math.floor(n / 3)) : Math.min(4, 1 + Math.floor(n * 3 / st.holes) + (n === st.holes - 1 ? 1 : 0));
-    st.c = gen(st.seed * 131 + n * 7919, diff);
-    st.b = { x: st.c.tee.x, y: st.c.tee.y, vx: 0, vy: 0, moving: false };
-    st.lastPos = { x: st.b.x, y: st.b.y }; st.strokes = 0; st.trail = []; st.intro = 1;
+    if (st.mode === 'expedition') st.c = genBig(st.seed * 131 + n * 7919, n);
+    else st.c = gen(st.seed * 131 + n * 7919, st.mode === 'endless' ? Math.min(4, 1 + Math.floor(n / 3)) : Math.min(4, 1 + Math.floor(n * 3 / st.holes) + (n === st.holes - 1 ? 1 : 0)));
+    st.b = { x: st.c.tee.x, y: st.c.tee.y, z: 0, vz: 0, vx: 0, vy: 0, moving: false };
+    st.lastPos = { x: st.b.x, y: st.b.y }; st.strokes = 0; st.trail = []; st.fx = []; st.intro = 1;
+    st.camAuto = true; st.overview = false; st.cam.x = st.b.x; st.cam.y = st.b.y; st.cam.z = st.c.big ? 1 : fitZoom();
+    mapBtn.hidden = !st.c.big;
     hud();
   }
   function shoot(vx, vy, pw){
     const b = st.b; st.lastPos = { x: b.x, y: b.y };
-    b.vx = vx; b.vy = vy; b.moving = true; st.strokes++;
-    tone({ f: 170 + pw * 120, f2: 90, t: .12, v: .22 + pw * .2, send: .1 }); hiss({ type: 'bandpass', f: 2400, t: .03, v: .15, send: 0 }); buzz(Math.round(8 + pw * 14));
-    hud();
+    b.vx = vx; b.vy = vy; b.moving = true; st.strokes++; st.camAuto = true; st.overview = false;
+    tone({ f: 170 + pw * 120, f2: 90, t: .12, v: .22 + pw * .2, send: .1 }); hiss({ type: 'bandpass', f: 2400, t: .03, v: .15, send: 0 });
+    if (pw > .7) hiss({ type: 'bandpass', f: 900, f2: 2600, t: .35, v: .12 * pw, send: .3 });   // Fauchen bei starkem Schuss
+    buzz(Math.round(8 + pw * 14)); hud();
   }
   function splash(){
-    const b = st.b; b.vx = b.vy = 0; b.moving = false; b.x = st.lastPos.x; b.y = st.lastPos.y; st.strokes++;
+    const b = st.b; b.vx = b.vy = 0; b.z = b.vz = 0; b.moving = false; b.x = st.lastPos.x; b.y = st.lastPos.y; st.strokes++;
     hiss({ type: 'lowpass', f: 900, f2: 280, t: .45, v: .3, send: .3 }); buzz(20);
     readout('Wasser!', '+1 Schlag'); setTimeout(() => { if (run && st.c) hud(); }, 1100);
   }
@@ -1851,16 +1958,16 @@ const golf = (() => {
     const b = st.b, h = st.c.hole; b.sunk = performance.now(); b.vx = b.vy = 0; b.x = h.x; b.y = h.y;
     [784, 988, 1319].forEach((f, i) => tone({ f, t: .5, v: .1, send: .6, when: i * .09 }));
     if (st.strokes === 1) [1568, 1976].forEach((f, i) => tone({ f, t: .7, v: .08, send: .7, when: .3 + i * .1 }));
-    const r = cv.getBoundingClientRect(); flash(r.left + h.x * W, r.top + h.y * W, st.strokes === 1 ? 2.2 : 1.2);
+    const p = toScreen(h.x, h.y, 0), r = cv.getBoundingClientRect(); flash(r.left + p.x, r.top + p.y, st.strokes === 1 ? 2.2 : 1.2);
     buzz(st.strokes === 1 ? 60 : 25);
     st.busy = true; setTimeout(holeDone, 1100);
   }
   const NAMES = { '-3': 'Albatros!', '-2': 'Eagle!', '-1': 'Birdie!', '0': 'Par', '1': 'Bogey', '2': 'Doppel-Bogey' };
   function holeDone(){
-    const par = st.c.par, s = Math.min(st.strokes, MAXS), d = s - par;
+    const par = st.c.par, s = Math.min(st.strokes, maxStrokes()), d = s - par;
     st.card.push({ par, s });
     readout(s === 1 ? 'Hole-in-One!' : NAMES[d] || relTxt(d), `${s} ${s === 1 ? 'Schlag' : 'Schläge'} · Par ${par}`);
-    let over = false;
+    let over;
     if (st.mode === 'endless'){ st.lives = Math.max(0, Math.min(5, st.lives - Math.max(0, d) + (d < 0 ? 1 : 0))); over = st.lives === 0; }
     else over = st.n + 1 >= st.holes;
     setTimeout(() => { st.busy = false; if (!run) return; over ? finish() : newHole(st.n + 1); }, 1300);
@@ -1873,20 +1980,20 @@ const golf = (() => {
       if (!(best.endless >= n)){ best.endless = n; rec = true; }
     } else {
       line = `${tot} Schläge · ${rel === 0 ? 'Par' : relTxt(rel)}`;
-      const key = st.mode === 'daily' ? 'daily' + st.seed : 'round';
+      const key = st.mode === 'daily' ? 'daily' + st.seed : st.mode;
       if (!(best[key] <= rel)){ best[key] = rel; rec = true; }
     }
     save();
-    $('#gres-title').textContent = st.mode === 'endless' ? 'Keine Bälle mehr' : 'Runde beendet';
+    $('#gres-title').textContent = st.mode === 'endless' ? 'Keine Bälle mehr' : st.mode === 'expedition' ? 'Expedition geschafft' : 'Runde beendet';
     $('#gres-line').textContent = line + (rec ? ' · Bestleistung!' : '');
     $('#gres-card').textContent = st.card.map((x, i) => `${i + 1}: ${x.s}/${x.par}`).join('  ·  ');
-    readout(st.mode === 'endless' ? 'Ende' : 'Runde beendet', line);
+    readout(st.mode === 'endless' ? 'Ende' : 'Geschafft', line);
     [523, 659, 784, 1047].forEach((f, i) => tone({ f, t: .6, v: .09, send: .6, when: i * .11 }));
     showOv('res');
   }
   function dailySeed(){ const d = new Date(); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); }
   function startMode(m){
-    st.mode = m; st.card = []; st.lives = 3; st.holes = m === 'endless' ? Infinity : 9;
+    st.mode = m; st.card = []; st.lives = 3; st.holes = m === 'endless' ? Infinity : m === 'expedition' ? 3 : 9;
     st.seed = m === 'daily' ? dailySeed() : Math.floor(Math.random() * 1e9);
     hideOv(); newHole(0);
     tone({ f: 420, f2: 680, t: .12, v: .08, send: .3 }); buzz(10);
@@ -1895,6 +2002,7 @@ const golf = (() => {
     ov.hidden = false; secModes.hidden = which !== 'modes'; secRes.hidden = which !== 'res'; box.classList.add('dim');
     $('#gb-round').textContent = best.round == null ? '–' : 'Beste ' + relTxt(best.round);
     $('#gb-endless').textContent = best.endless == null ? '–' : 'Beste ' + best.endless;
+    $('#gb-expedition').textContent = best.expedition == null ? '–' : 'Beste ' + relTxt(best.expedition);
     const dk = best['daily' + dailySeed()]; $('#gb-daily').textContent = dk == null ? 'Heute neu' : 'Heute ' + relTxt(dk);
     if (which === 'modes'){ roK.textContent = 'Minigolf'; readout('Modus wählen', ''); }
   }
@@ -1903,42 +2011,88 @@ const golf = (() => {
   $('#gagain').addEventListener('click', () => startMode(st.mode));
   $('#gtomodes').addEventListener('click', () => showOv('modes'));
   $('#gmenu').addEventListener('click', () => { if (!st.busy) showOv('modes'); });
-  $('#gtee').addEventListener('click', () => {   // festgespielt: zurück zum Abschlag, kostet einen Schlag
+  $('#gtee').addEventListener('click', () => {
     const b = st.b; if (!b || b.moving || b.sunk || st.busy || !ov.hidden) return;
-    b.x = st.c.tee.x; b.y = st.c.tee.y; st.lastPos = { x: b.x, y: b.y }; st.strokes++; st.trail = [];
+    b.x = st.c.tee.x; b.y = st.c.tee.y; b.z = b.vz = 0; st.lastPos = { x: b.x, y: b.y }; st.strokes++; st.trail = []; st.camAuto = true;
     tone({ f: 520, f2: 380, t: .1, v: .07, send: .2 }); buzz(8); hud();
   });
+  const set3d = on => { want3d = on; tiltBtn.classList.toggle('on', on); tiltBtn.setAttribute('aria-pressed', on); try { localStorage.setItem('druckpunkt.golf3d', on ? '1' : '0'); } catch (_) {} };
+  tiltBtn.addEventListener('click', () => { set3d(!want3d); tone({ f: want3d ? 500 : 700, f2: want3d ? 700 : 500, t: .1, v: .07, send: .3 }); buzz(8); });
+  mapBtn.addEventListener('click', () => {   // ganze Karte zeigen / zurück zum Ball
+    if (!st.c) return; st.overview = !st.overview; st.camAuto = !st.overview;
+    if (st.overview){ st.cam.z = fitZoom(); st.cam.x = st.c.wx / 2; st.cam.y = st.c.wy / 2; } else st.cam.z = 1;
+    tone({ f: 600, f2: st.overview ? 400 : 800, t: .1, v: .06, send: .3 }); buzz(6);
+  });
 
-  // ---------- Schlag: ziehen, zielen, loslassen ----------
-  const toWorld = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / W, y: (e.clientY - r.top) / W }; };
+  // ---------- Kamera und Projektion ----------
+  // Bildschirm = (Welt - Kamera) * S, y zusätzlich um cos(Neigung) gestaucht; Höhe z hebt um z * sin(Neigung) an
+  const S = () => W * st.cam.z;
+  const cosT = () => Math.cos(st.tilt), sinT = () => Math.sin(st.tilt);
+  const lift = () => Math.max(sinT(), .5) / cosT();   // Höhe -> Versatz in Bodenkoordinaten (in 2D angedeutet, damit Sprünge sichtbar sind)
+  function fitZoom(){ const c = st.c; return c ? Math.min(1 / c.wx, (H / W) / (c.wy * cosT() + .04)) : 1; }
+  function toScreen(x, y, z){ const s = S(); return { x: (x - st.cam.x) * s + W / 2, y: ((y - st.cam.y) * cosT() - z * sinT()) * s + H / 2 }; }
+  function toWorld(px, py){ const s = S(); return { x: (px - W / 2) / s + st.cam.x, y: (py - H / 2) / (s * cosT()) + st.cam.y }; }
+  function camera(dt){
+    const c = st.c, b = st.b; if (!c) return;
+    const fit = fitZoom(), minZ = fit, maxZ = c.big ? 2.2 : fit * 2.5;
+    if (!c.big && st.camAuto) st.cam.z += (fit - st.cam.z) * Math.min(1, dt * 6);
+    st.cam.z = Math.max(minZ, Math.min(maxZ, st.cam.z));
+    if (st.camAuto && b){ const tx = c.big ? b.x : c.wx / 2, ty = c.big ? b.y : c.wy / 2, k = Math.min(1, dt * (c.big ? 3.5 : 6)); st.cam.x += (tx - st.cam.x) * k; st.cam.y += (ty - st.cam.y) * k; }
+    // Kamera so begrenzen, dass die Karte im Bild bleibt (kleiner als das Bild: mittig)
+    const s = S(), hw = W / 2 / s, hh = H / 2 / (s * cosT());
+    st.cam.x = c.wx <= hw * 2 ? c.wx / 2 : Math.max(hw - .05, Math.min(c.wx - hw + .05, st.cam.x));
+    st.cam.y = c.wy <= hh * 2 ? c.wy / 2 : Math.max(hh - .05, Math.min(c.wy - hh + .05, st.cam.y));
+  }
+
+  // ---------- Eingabe: ein Finger schlägt, zwei Finger zoomen und verschieben ----------
+  const pts = new Map(); let pinch = null;
+  const local2 = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   cv.addEventListener('pointerdown', e => {
-    const b = st.b; if (!b || b.moving || b.sunk || st.busy || !ov.hidden) return;
     e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    audio(); const p = toWorld(e); st.aim = { id: e.pointerId, sx: p.x, sy: p.y, dx: 0, dy: 0, step: 0 };
+    pts.set(e.pointerId, local2(e)); audio();
+    if (pts.size === 2){   // zweiter Finger: Zielen abbrechen, Zoom beginnt
+      st.aim = null; const [a, b] = [...pts.values()], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: st.cam.z, w0: toWorld(cx, cy) }; st.camAuto = false; st.overview = false; return;
+    }
+    const b = st.b; if (pts.size > 1 || !b || b.moving || b.sunk || st.busy || !ov.hidden) return;
+    const p = pts.get(e.pointerId); st.aim = { id: e.pointerId, sx: p.x, sy: p.y, dx: 0, dy: 0, pw: 0, step: 0 };
   });
   cv.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, local2(e));
+    if (pinch && pts.size >= 2){
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      st.cam.z = Math.max(fitZoom(), Math.min(st.c && st.c.big ? 2.2 : fitZoom() * 2.5, pinch.z0 * d / pinch.d0));
+      const s = S(); st.cam.x = pinch.w0.x - (cx - W / 2) / s; st.cam.y = pinch.w0.y - (cy - H / 2) / (s * cosT());   // Punkt unter den Fingern bleibt dort
+      return;
+    }
     const a = st.aim; if (!a || a.id !== e.pointerId) return;
-    const p = toWorld(e); a.dx = a.sx - p.x; a.dy = a.sy - p.y;
-    const s = Math.floor(Math.min(1, Math.hypot(a.dx, a.dy) / PULL) * 10);
-    if (s !== a.step){ a.step = s; tone({ f: 300 + s * 45, t: .02, v: .03, send: .05 }); buzz(2); }   // Kraft rastet in Zehnteln
+    const p = pts.get(e.pointerId); a.dx = a.sx - p.x; a.dy = a.sy - p.y; a.pw = Math.min(1, Math.hypot(a.dx, a.dy) / (PULL * W));
+    const s = Math.floor(a.pw * 10);
+    if (s !== a.step){ a.step = s; tone({ f: 300 + s * 45, t: .02, v: .03, send: .05 }); buzz(2); }
   });
-  cv.addEventListener('pointerup', e => {
+  const up = e => {
+    pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
     const a = st.aim; if (!a || a.id !== e.pointerId) return; st.aim = null;
-    const len = Math.hypot(a.dx, a.dy), pw = Math.min(1, len / PULL);
-    if (pw >= .06) shoot(a.dx / len * pw * VMAX, a.dy / len * pw * VMAX, pw);
-  });
-  cv.addEventListener('pointercancel', () => { st.aim = null; });
+    if (e.type === 'pointercancel' || a.pw < .06) return;
+    const wx = a.dx, wy = a.dy / cosT(), l = Math.hypot(wx, wy);   // Bildschirm-Zug in Weltrichtung umrechnen (Neigung)
+    shoot(wx / l * a.pw * VMAX, wy / l * a.pw * VMAX, a.pw);
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
   // ---------- Zeichnen ----------
   function draw(){
     g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
     g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(0, 0, W, H);
     const c = st.c; if (!c) return;
-    const col = a => `rgba(${acc},${a})`;
-    g.setTransform(DPR * W, 0, 0, DPR * W, 0, 0);   // ab hier Weltkoordinaten
-    g.globalAlpha = Math.min(1, 1 - (st.intro || 0) * .9); st.intro = Math.max(0, (st.intro || 0) - .05);   // neues Loch blendet ein
+    const col = a => `rgba(${acc},${a})`, s = S(), cT = cosT(), hz = sinT() / cT, LZ = lift();
+    g.setTransform(DPR * s, 0, 0, DPR * s * cT, DPR * (W / 2 - st.cam.x * s), DPR * (H / 2 - st.cam.y * s * cT));   // Boden in Weltkoordinaten
+    g.globalAlpha = Math.min(1, 1 - (st.intro || 0) * .9); st.intro = Math.max(0, (st.intro || 0) - .05);
+    // sichtbarer Ausschnitt (für das Punktraster)
+    const v0 = toWorld(0, 0), v1 = toWorld(W, H);
     g.fillStyle = col(.07);
-    for (let y = .05; y < A; y += .05) for (let x = .05; x < 1; x += .05) g.fillRect(x - .002, y - .002, .004, .004);
+    for (let y = Math.max(.05, Math.ceil(v0.y / .05) * .05); y < Math.min(c.wy, v1.y); y += .05) for (let x = Math.max(.05, Math.ceil(v0.x / .05) * .05); x < Math.min(c.wx, v1.x); x += .05) g.fillRect(x - .002, y - .002, .004, .004);
+    // Flächen
     c.water.forEach(r => {
       g.save(); g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, .02); g.fillStyle = col(.16); g.fill(); g.clip();
       g.strokeStyle = col(.45); g.lineWidth = .004;
@@ -1950,83 +2104,121 @@ const golf = (() => {
       g.fillStyle = col(.4);
       for (let yy = r.y + .012; yy < r.y + r.h; yy += .016) for (let xx = r.x + .012 + ((yy * 61) % .016); xx < r.x + r.w - .006; xx += .016) g.fillRect(xx, yy, .0035, .0035);
     });
+    c.ice.forEach(r => {
+      g.save(); g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, .03); g.fillStyle = col(.12); g.fill(); g.strokeStyle = col(.5); g.lineWidth = .003; g.stroke(); g.clip();
+      g.strokeStyle = col(.28); g.lineWidth = .004;
+      for (let k = -r.h; k < r.w; k += .03){ g.beginPath(); g.moveTo(r.x + k, r.y + r.h); g.lineTo(r.x + k + r.h, r.y); g.stroke(); }   // Glanzstreifen
+      g.restore();
+    });
+    const band = (o, fill) => { g.save(); g.translate(o.x, o.y); g.rotate(Math.atan2(o.dy, o.dx)); g.beginPath(); g.roundRect(-o.l / 2, -o.w / 2, o.l, o.w, .02); g.fillStyle = fill; g.fill(); return g; };
+    c.belts.forEach(o => {
+      band(o, col(.1)); g.clip(); g.strokeStyle = col(.6); g.lineWidth = .006; g.lineCap = 'round';
+      for (let u = -o.l / 2 - .04 + (st.t * .12) % .04; u < o.l / 2 + .04; u += .04){ g.beginPath(); g.moveTo(u - .012, -o.w / 3); g.lineTo(u + .008, 0); g.lineTo(u - .012, o.w / 3); g.stroke(); }
+      g.restore();
+    });
     c.boosts.forEach(p => {
       g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.2832); g.fillStyle = col(.1); g.fill();
       g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(p.dy, p.dx)); g.strokeStyle = col(.75); g.lineWidth = .007; g.lineCap = 'round';
       for (let i = 0; i < 3; i++){ const o = ((st.t * .12 + i * .035) % .105) - .05; g.globalAlpha = .4 + .6 * (1 - Math.abs(o) / .05); g.beginPath(); g.moveTo(o - .015, -.025); g.lineTo(o + .012, 0); g.lineTo(o - .015, .025); g.stroke(); }
       g.restore(); g.globalAlpha = 1;
     });
+    c.vortex.forEach(p => {
+      g.save(); g.translate(p.x, p.y); g.rotate(st.t * 2.2 * p.s);
+      for (let i = 0; i < 4; i++){ g.rotate(Math.PI / 2); g.beginPath(); for (let k = 0; k <= 20; k++){ const f = k / 20, rr = p.r * (1 - f * .85), a = f * 2.4 * p.s; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.strokeStyle = col(.5); g.lineWidth = .005; g.stroke(); }
+      g.beginPath(); g.arc(0, 0, p.r, 0, 6.2832); g.strokeStyle = col(.2); g.stroke(); g.restore();
+    });
+    c.ramps.forEach(o => {   // Schanze: Keil, der zur Oberkante ansteigt (in 3D sichtbar gehoben)
+      g.save(); g.translate(o.x, o.y); g.rotate(Math.atan2(o.dy, o.dx));
+      const top = .05 * hz, hl = o.l / 2, hw = o.w / 2;
+      g.beginPath(); g.moveTo(-hl, -hw); g.lineTo(hl, -hw); g.lineTo(hl, hw); g.lineTo(-hl, hw); g.closePath(); g.fillStyle = col(.18); g.fill();
+      g.strokeStyle = col(.7); g.lineWidth = .004; for (let u = -hl + .02; u < hl; u += .025){ g.globalAlpha = .3 + .7 * (u + hl) / o.l; g.beginPath(); g.moveTo(u, -hw + .01); g.lineTo(u, hw - .01); g.stroke(); }
+      g.globalAlpha = 1; g.lineWidth = .008; g.beginPath(); g.moveTo(hl, -hw); g.lineTo(hl, hw); g.stroke();
+      g.restore();
+      if (top > .001){ g.save(); g.translate(o.x + o.dx * o.l / 2, o.y + o.dy * o.l / 2); g.strokeStyle = col(.9); g.lineWidth = .006; g.beginPath(); g.moveTo(-o.dy * o.w / 2, o.dx * o.w / 2); g.lineTo(-o.dy * o.w / 2, o.dx * o.w / 2 - top); g.moveTo(o.dy * o.w / 2, -o.dx * o.w / 2); g.lineTo(o.dy * o.w / 2, -o.dx * o.w / 2 - top); g.stroke(); g.restore(); }
+    });
     c.portals.forEach(pt => [pt.a, pt.b].forEach((p, i) => {
       g.strokeStyle = col(.85); g.lineWidth = .004; g.setLineDash([.012, .01]); g.lineDashOffset = st.t * (i ? .05 : -.05);
       g.beginPath(); g.arc(p.x, p.y, pt.r, 0, 6.2832); g.stroke();
       g.setLineDash([]); g.beginPath(); g.arc(p.x, p.y, pt.r * (.45 + .15 * Math.sin(st.t * 4 + i * 3)), 0, 6.2832); g.fillStyle = col(.3); g.fill();
     }));
-    // Loch und Fahne
     const h = c.hole;
     g.beginPath(); g.arc(h.x, h.y, h.r, 0, 6.2832); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); g.strokeStyle = col(.9); g.lineWidth = .004; g.stroke();
+    g.beginPath(); g.arc(c.tee.x, c.tee.y, .03, 0, 6.2832); g.strokeStyle = col(.3); g.lineWidth = .003; g.stroke();
+    // Körper mit Höhe: Wände, Tore, Schieber, Mühlen, Bumper. In 3D: Fuß, Seitenfläche, leuchtende Oberkante
+    const wh = WALLH * hz, segs = [];
+    c.walls.forEach(w => segs.push([w.ax, w.ay, w.bx, w.by, .022, 1]));
+    c.gates.forEach(gt => { const closed = Math.sin(st.t * gt.spd + gt.ph) > -.15; segs.push([gt.ax, gt.ay, gt.bx, gt.by, .02, closed ? 1 : .18]); });
+    c.sliders.forEach(sl => { const off = Math.sin(st.t * sl.spd + sl.ph) * sl.span; segs.push([sl.x + off - sl.len / 2, sl.y, sl.x + off + sl.len / 2, sl.y, .024, 1]); });
+    c.mills.forEach(mm => { for (let j = 0; j < 2; j++){ const an = mm.a + j * Math.PI / 2, cx = Math.cos(an) * mm.len, cy = Math.sin(an) * mm.len; segs.push([mm.x - cx, mm.y - cy, mm.x + cx, mm.y + cy, .024, 1]); } });
+    g.lineCap = 'round';
+    if (wh > .001){
+      g.strokeStyle = col(.3); segs.forEach(sg => { g.globalAlpha = sg[5]; g.lineWidth = sg[4]; g.beginPath(); g.moveTo(sg[0], sg[1]); g.lineTo(sg[2], sg[3]); g.stroke(); });
+      g.fillStyle = col(.32); segs.forEach(sg => { g.globalAlpha = sg[5]; g.beginPath(); g.moveTo(sg[0], sg[1]); g.lineTo(sg[2], sg[3]); g.lineTo(sg[2], sg[3] - wh); g.lineTo(sg[0], sg[1] - wh); g.closePath(); g.fill(); });
+      c.bumpers.forEach(p => { g.globalAlpha = 1; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.2832); g.fillStyle = col(.25); g.fill(); g.fillRect(p.x - p.r, p.y - wh, p.r * 2, wh); });
+    }
+    g.globalAlpha = 1; g.strokeStyle = col(.95); g.shadowColor = col(.8); g.shadowBlur = 10;
+    segs.forEach(sg => { g.globalAlpha = sg[5]; g.lineWidth = sg[4]; g.beginPath(); g.moveTo(sg[0], sg[1] - wh); g.lineTo(sg[2], sg[3] - wh); g.stroke(); });
+    g.globalAlpha = 1;
+    c.mills.forEach(mm => { g.beginPath(); g.arc(mm.x, mm.y - wh, .018, 0, 6.2832); g.fillStyle = col(1); g.fill(); });
+    c.bumpers.forEach(p => { g.beginPath(); g.arc(p.x, p.y - wh, p.r * (1 + p.hit * .15), 0, 6.2832); g.fillStyle = col(.22 + p.hit * .5); g.fill(); g.lineWidth = .006; g.stroke(); });
+    g.shadowBlur = 0;
+    // Fahne
     g.strokeStyle = col(.9); g.lineWidth = .004; g.beginPath(); g.moveTo(h.x, h.y); g.lineTo(h.x, h.y - .11); g.stroke();
     const wv = Math.sin(st.t * 4) * .006; g.beginPath(); g.moveTo(h.x, h.y - .11); g.quadraticCurveTo(h.x + .03, h.y - .1 + wv, h.x + .055, h.y - .095 + wv); g.lineTo(h.x, h.y - .075); g.fillStyle = col(.85); g.fill();
-    g.beginPath(); g.arc(c.tee.x, c.tee.y, .03, 0, 6.2832); g.strokeStyle = col(.3); g.lineWidth = .003; g.stroke();   // Abschlag
-    // Wände, Schieber, Windmühlen: leuchtende Kapseln
-    g.lineCap = 'round'; g.strokeStyle = col(.95); g.shadowColor = col(.8); g.shadowBlur = 10;
-    g.lineWidth = .022; g.beginPath(); c.walls.forEach(w => { g.moveTo(w.ax, w.ay); g.lineTo(w.bx, w.by); }); g.stroke();
-    g.lineWidth = .024; c.sliders.forEach(sl => { const off = Math.sin(st.t * sl.spd + sl.ph) * sl.span; g.beginPath(); g.moveTo(sl.x + off - sl.len / 2, sl.y); g.lineTo(sl.x + off + sl.len / 2, sl.y); g.stroke(); });
-    c.mills.forEach(mm => {
-      for (let j = 0; j < 2; j++){ const an = mm.a + j * Math.PI / 2, cx = Math.cos(an) * mm.len, cy = Math.sin(an) * mm.len; g.beginPath(); g.moveTo(mm.x - cx, mm.y - cy); g.lineTo(mm.x + cx, mm.y + cy); g.stroke(); }
-      g.beginPath(); g.arc(mm.x, mm.y, .018, 0, 6.2832); g.fillStyle = col(1); g.fill();
-    });
-    c.bumpers.forEach(p => {
-      g.beginPath(); g.arc(p.x, p.y, p.r * (1 + p.hit * .15), 0, 6.2832);
-      g.fillStyle = col(.22 + p.hit * .5); g.fill(); g.lineWidth = .006; g.stroke();
-    });
-    g.shadowBlur = 0;
-    // Ball, Spur, Zielhilfe
+    // Ball: Schatten am Boden, Kugel in ihrer Höhe; Spur und Flammen
     const b = st.b;
     if (b){
-      st.trail.forEach((p, i) => { g.beginPath(); g.arc(p.x, p.y, BR * (.3 + .6 * i / st.trail.length), 0, 6.2832); g.fillStyle = col(.05 + .25 * i / st.trail.length); g.fill(); });
+      const bz = b.z + (wh > .001 ? BR : 0), by = b.y - bz * (wh > .001 ? hz : LZ);
+      st.trail.forEach((p, i) => { g.beginPath(); g.arc(p.x, p.y - p.z * (wh > .001 ? hz : LZ), BR * (.3 + .6 * i / st.trail.length), 0, 6.2832); g.fillStyle = col(.05 + .25 * i / st.trail.length); g.fill(); });
       const sk = b.sunk ? Math.max(0, 1 - (performance.now() - b.sunk) / 350) : 1;
       if (sk > 0){
-        const r = BR * sk, gr = g.createRadialGradient(b.x - r * .35, b.y - r * .35, 0, b.x, b.y, r);
+        if (b.z > .002 || wh > .001){ g.beginPath(); g.ellipse(b.x + b.z * .3, b.y, BR * (1 - Math.min(.6, b.z * 3)) * sk, BR * .8 * (1 - Math.min(.6, b.z * 3)) * sk, 0, 0, 6.2832); g.fillStyle = 'rgba(0,0,0,.35)'; g.fill(); }
+        const r = BR * sk * (1 + (wh > .001 ? 0 : b.z * 1.5)), gr = g.createRadialGradient(b.x - r * .35, by - r * .35, 0, b.x, by, r);
         gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, col(1)); gr.addColorStop(1, col(.85));
-        g.shadowColor = col(.9); g.shadowBlur = 14; g.beginPath(); g.arc(b.x, b.y, r, 0, 6.2832); g.fillStyle = gr; g.fill(); g.shadowBlur = 0;
+        g.shadowColor = col(.9); g.shadowBlur = 14; g.beginPath(); g.arc(b.x, by, r, 0, 6.2832); g.fillStyle = gr; g.fill(); g.shadowBlur = 0;
+      }
+      if (st.fx.length && flameSp){
+        g.globalCompositeOperation = 'lighter';
+        st.fx.forEach(f => { const k = f.life / f.max, sz = f.s * (.6 + (1 - k) * .8); g.globalAlpha = Math.min(1, k * 1.6); g.drawImage(flameSp, f.x - sz, f.y - f.z * (wh > .001 ? hz : LZ) - sz, sz * 2, sz * 2); });
+        g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
       }
       const a = st.aim;
-      if (a){
-        const len = Math.hypot(a.dx, a.dy), pw = Math.min(1, len / PULL);
-        if (pw >= .06){
-          const ux = a.dx / len, uy = a.dy / len, L = .08 + pw * .42;
-          for (let d = .04; d < L; d += .024){ g.globalAlpha = (1 - d / L) * .9; g.beginPath(); g.arc(b.x + ux * d, b.y + uy * d, .006, 0, 6.2832); g.fillStyle = col(1); g.fill(); }
-          g.globalAlpha = 1; g.beginPath(); g.arc(b.x, b.y, BR * 2, -Math.PI / 2, -Math.PI / 2 + pw * 6.2832); g.strokeStyle = col(.9); g.lineWidth = .005; g.stroke();
-        }
+      if (a && a.pw >= .06){
+        const wx = a.dx, wy = a.dy / cT, len = Math.hypot(wx, wy), ux = wx / len, uy = wy / len, L = .08 + a.pw * .42;
+        for (let d = .04; d < L; d += .024){ g.globalAlpha = (1 - d / L) * .9; g.beginPath(); g.arc(b.x + ux * d, by + uy * d, .006, 0, 6.2832); g.fillStyle = col(1); g.fill(); }
+        g.globalAlpha = 1; g.beginPath(); g.arc(b.x, by, BR * 2, -Math.PI / 2, -Math.PI / 2 + a.pw * 6.2832); g.strokeStyle = col(.9); g.lineWidth = .005; g.stroke();
       }
     }
     g.globalAlpha = 1;
   }
 
-  function resize(){   // Layoutgröße (ohne laufende Zoom-Animation des Bildschirms)
+  function resize(){
     DPR = Math.min(2, devicePixelRatio || 1); W = Math.max(1, cv.clientWidth); H = Math.max(1, cv.clientHeight);
     A = H / W; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   }
   function frame(now){
     if (!run) return; requestAnimationFrame(frame);
     const dt = Math.min(.033, (now - last) / 1000 || .016); last = now;
+    st.tilt += ((want3d ? TILT : 0) - st.tilt) * Math.min(1, dt * 5);   // 3D weich ein- und ausblenden
     if (st.c && ov.hidden){
       for (let i = 0; i < 4; i++) step(dt / 4);
       const b = st.b;
       if (b && !b.sunk){
-        if (b.moving){ st.trail.push({ x: b.x, y: b.y }); if (st.trail.length > 14) st.trail.shift(); } else st.trail.length = 0;
-        if (!b.moving && st.strokes >= MAXS && !st.busy){ st.busy = true; readout('Aufgehoben', `${MAXS} Schläge`); setTimeout(holeDone, 900); }
+        if (b.moving){ st.trail.push({ x: b.x, y: b.y, z: b.z }); if (st.trail.length > 14) st.trail.shift(); } else st.trail.length = 0;
+        if (!b.moving && st.strokes >= maxStrokes() && !st.busy){ st.busy = true; readout('Aufgehoben', `${maxStrokes()} Schläge`); setTimeout(holeDone, 900); }
       }
+      flames(dt);
     }
+    camera(dt);
     draw();
   }
   function enter(){
-    resize(); acc = accRGB();
+    resize(); acc = accRGB(); makeFlame(); set3d(want3d); st.tilt = want3d ? TILT : 0;
     if (!run){ run = true; last = performance.now(); requestAnimationFrame(frame); }
     if (!st.c || !st.mode) showOv('modes'); else if (ov.hidden) hud();
   }
   new ResizeObserver(() => { if (run) resize(); }).observe(box);
-  return { enter, leave: () => { run = false; st.aim = null; }, recolor: () => { acc = accRGB(); } };
+  return { enter, leave: () => { run = false; st.aim = null; pts.clear(); pinch = null; }, recolor: () => { acc = accRGB(); makeFlame(); } };
 })();
 
 /* =================== Modul Glas: Regler für das Glas überall =================== */
