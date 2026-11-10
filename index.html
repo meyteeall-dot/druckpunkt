@@ -224,13 +224,14 @@ body.glow .aura.hot{opacity:1}
 .hint.gone{opacity:0}
 
 /* ---------- Tabbar: gleitende Glas-Linse ---------- */
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;border-radius:32px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;border-radius:32px;touch-action:none}
 .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 24px) / 4);border-radius:26px;pointer-events:none;
   background:linear-gradient(160deg,rgba(255,255,255,.26),rgba(255,255,255,.08));
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 1.5px 0 rgba(255,255,255,.55),
              inset 0 -10px 16px -10px rgba(255,170,100,.4),0 8px 18px -8px rgba(0,0,0,.55);
   transform:translateX(calc(var(--i,0) * (100% + 4px)));
-  transition:transform .65s var(--spring)}
+  transition:transform .65s var(--spring),scale .45s var(--spring)}
+.tabs.drag .ind{transition:scale .12s ease-out}
 .tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 2px 8px;border-radius:26px;
   color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.02em;transition:color .35s}
 .tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;
@@ -240,6 +241,8 @@ body.glow .aura.hot{opacity:1}
 .tab[aria-selected="true"] svg{filter:drop-shadow(0 0 6px rgba(255,138,61,.55))}
 .gl .ind{background:none;box-shadow:0 10px 18px -10px rgba(0,10,40,.5)}
 .gl .tab[aria-selected="true"]{color:var(--accent-hot)}
+.tabs.drag .tab[aria-selected="true"]{color:rgba(255,255,255,.82)}
+.tabs.drag .tab.near{color:var(--accent-hot)}
 
 @media (prefers-reduced-motion:reduce){
   .aura,.brand .dot,.pill.ready{animation:none}
@@ -766,6 +769,41 @@ function show(t, silent){
 }
 $$('.tab').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
 
+/* Tabbar wischen: die Glas-Linse hebt sich, folgt dem Finger, dehnt sich mit dem Tempo
+   und rastet beim Loslassen auf dem nächsten Tab ein. Ein kurzer Tipp bleibt ein normaler Klick. */
+const tabsEl = $('.tabs'), ind = $('.ind'), tabBtns = $$('.tab');
+let swp = null;
+tabsEl.addEventListener('pointerdown', e => { swp = { id: e.pointerId, x0: e.clientX, x: e.clientX, t: e.timeStamp, v: 0, on: false, near: -1 }; });
+tabsEl.addEventListener('pointermove', e => {
+  if (!swp || e.pointerId !== swp.id) return;
+  if (!swp.on){
+    if (Math.abs(e.clientX - swp.x0) < 8) return;
+    swp.on = true; tabsEl.setPointerCapture(e.pointerId); tabsEl.classList.add('drag');   // Capture: danach kein Klick auf einen Tab
+  }
+  const r = tabsEl.getBoundingClientRect(), iw = (r.width - 24) / 4;
+  const pos = Math.max(0, Math.min(3, (e.clientX - r.left - 6 - iw / 2) / (iw + 4)));
+  const dt = Math.max(1, e.timeStamp - swp.t);
+  swp.v = swp.v * .6 + (e.clientX - swp.x) / dt * .4; swp.x = e.clientX; swp.t = e.timeStamp;
+  const st = RM ? 0 : Math.min(.35, Math.abs(swp.v) * .18);
+  tabsEl.style.setProperty('--i', pos);
+  ind.style.scale = `${1.08 + st} ${1.08 - st * .5}`;
+  const near = Math.round(pos);
+  if (near !== swp.near){
+    if (swp.near >= 0){ tone({ f: 700 + near * 90, t: .03, v: .05, send: .05 }); buzz(4); }
+    tabBtns.forEach((b, i) => b.classList.toggle('near', i === near));
+    swp.near = near;
+  }
+});
+function swipeEnd(e){
+  if (!swp || e.pointerId !== swp.id) return;
+  const s = swp; swp = null;
+  if (!s.on) return;
+  tabsEl.classList.remove('drag'); ind.style.scale = '';
+  tabBtns.forEach(b => b.classList.remove('near'));
+  show(tabBtns[s.near].dataset.t);
+}
+tabsEl.addEventListener('pointerup', swipeEnd); tabsEl.addEventListener('pointercancel', swipeEnd);
+
 /* Glas: Lichtreflex folgt dem Finger, Hintergrund wandert leicht mit */
 const PX = { x: 0, y: 0 };
 let lit = null;
@@ -828,7 +866,7 @@ uniform vec2 uRes; uniform vec4 uR;
 out vec2 vP;
 const vec2 Q[6] = vec2[6](vec2(-1,-1), vec2(1,-1), vec2(1,1), vec2(-1,-1), vec2(1,1), vec2(-1,1));
 void main(){
-  vec2 p = uR.xy + Q[gl_VertexID] * (uR.zw + 2.);
+  vec2 p = uR.xy + Q[gl_VertexID] * (uR.zw + 3.);
   vP = p;
   gl_Position = vec4(p.x / uRes.x * 2. - 1., 1. - p.y / uRes.y * 2., 0., 1.);
 }`;
@@ -845,7 +883,7 @@ vec2 bend(vec3 N, float ior, float T, float lim){
   return off * min(1., lim / max(length(off), 1e-4));
 }
 void main(){
-  float d = box(vP), cov = clamp(.5 - d, 0., 1.);
+  float d = box(vP), cov = 1. - smoothstep(-uDpr, uDpr, d);
   if (cov <= 0.) discard;
   float B = uP.y, depth = max(-d, 0.), x = clamp(depth / B, 0., 1.), k = 1. - x;
   vec2 n2 = vec2(box(vP + vec2(1., 0.)) - box(vP - vec2(1., 0.)), box(vP + vec2(0., 1.)) - box(vP - vec2(0., 1.)));
@@ -869,9 +907,6 @@ void main(){
 
   vec2 L = normalize(vec2(-.6, -.8));
   float up = max(dot(n2, L), 0.), dn = max(dot(n2, -L), 0.);
-  // dunkle Innenkante und harte helle Silhouette
-  col *= 1. - smoothstep(.0, .05, x) * (1. - smoothstep(.05, .12, x)) * .55;
-  col += (1. - smoothstep(0., 1.4 * uDpr, depth)) * (.35 + .5 * up);
   // Lichtring etwas innerhalb der Kante (oben links stark, unten rechts schwächer)
   float ring = smoothstep(.10, .18, x) * (1. - smoothstep(.22, .36, x));
   col += ring * (pow(up, 2.5) * 1.15 + pow(dn, 3.) * .45);
@@ -881,6 +916,8 @@ void main(){
   vec3 H = normalize(normalize(vec3(-.45, -.65, .6)) + vec3(0., 0., 1.));
   col += pow(max(dot(N, H), 0.), 120.) * 1.3;
 
+  // Rand fließt in den Hintergrund über wie ein Tropfen, keine Kontur
+  col = mix(bgAt(vP), col, smoothstep(0., .12, x));
   o = vec4(col, cov * uP.z);
 }`;
 
