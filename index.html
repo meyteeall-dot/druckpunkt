@@ -126,14 +126,17 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
 .gl body[data-theme=porcelain] .key .glyph{color:#13254d}
 .gl body[data-theme=porcelain] .key .lbl,.gl body[data-theme=porcelain] .readout .k,.gl body[data-theme=porcelain] .sw .l,.gl body[data-theme=porcelain] .tab{color:rgba(19,37,77,.85)}
 .gl body[data-theme=porcelain] .tab[aria-selected="true"]{color:var(--accent-hot)}
-/* Auswahl der Farbwelt: Glas-Schublade, die aus der Impuls-Leiste fließt und als obere Schicht über ihr liegt
-   (im DOM nach der Leiste: wird auch als Glas danach, also obenauf, gezeichnet) */
+/* Auswahl der Farbwelt: Der Knopf verwandelt sich in eine Leiste, die exakt deckungsgleich auf der Impuls-Leiste liegt.
+   Gleiche Position, Größe und Rundung; im DOM nach der Leiste, damit ihr Glas obenauf gezeichnet wird. */
 .ro-wrap{position:relative;margin-top:14px}
 .ro-wrap .readout{margin-top:0;z-index:2}
-.picker{position:absolute;z-index:3;left:8px;right:8px;top:calc(100% - 10px);height:0;overflow:hidden;border-radius:22px;
-  transition:height .55s var(--spring)}
-.picker.open{height:68px}
-.picker-row{position:absolute;left:0;right:0;bottom:13px;display:flex;justify-content:space-evenly;align-items:center}
+.ro-wrap .readout > *{transition:opacity .25s}
+.ro-wrap.picking .readout > *{opacity:0;transition-duration:.12s}   /* Impuls-Inhalt weicht, solange die Auswahl darauf liegt */
+.picker{position:absolute;z-index:3;inset:0;border-radius:22px;transform-origin:0 0;visibility:hidden}
+.picker.show{visibility:visible}
+.picker-row{position:absolute;inset:0;display:flex;justify-content:space-evenly;align-items:center;opacity:0;transition:opacity .12s}
+.picker.open .picker-row{opacity:1;transition:opacity .25s .3s}   /* Farbpunkte erst, wenn die Leiste angekommen ist */
+#theme[data-hide]{visibility:hidden}
 .swatch{width:26px;height:26px;border-radius:50%;padding:0;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.3);
   outline:2px solid transparent;outline-offset:3px;
   transition:outline-color .3s,outline-offset .45s var(--spring),transform .45s var(--spring),box-shadow .3s}
@@ -306,7 +309,7 @@ body[data-theme=bw] .aura,body[data-theme=mono] .aura{filter:blur(18px) grayscal
       <div><span class="k">Impuls</span><span class="n" id="ro-n">Bereit</span></div>
       <span class="v" id="ro-v">0 Hz</span>
     </div>
-    <div class="picker glass" id="picker" role="listbox" aria-label="Farbwelt" inert><div class="picker-row"></div></div>
+    <div class="picker glass" id="picker" role="listbox" aria-label="Farbwelt" data-hide="1" inert><div class="picker-row"></div></div>
   </div>
 
   <main class="stage">
@@ -1322,7 +1325,7 @@ function initGL(){
     const items = [];
     for (const L of lenses){
       const a = !L.view ? 1 : L.view === VF.cur ? k : L.view === VF.prev ? 1 - k : 0;
-      if (a < .02) continue;
+      if (a < .02 || L.el.dataset.hide) continue;
       const r = L.el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
       const hw = r.width / 2, hh = r.height / 2;
@@ -1453,12 +1456,25 @@ function setTheme(t, silent){
   swatches.forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-selected', b.dataset.t === t); });
   if (!silent){ tone({ f: 520, f2: 760, t: .1, v: .07, send: .3 }); buzz(8); }
 }
-// Schublade auf/zu: Höhe federt, die Glaslinse folgt ihrem Rechteck
+// Knopf -> Leiste: die Auswahl startet exakt auf dem Rechteck des Knopfs und wächst federnd auf die Impuls-Leiste;
+// die Glaslinse folgt dem Rechteck, aus dem runden Tropfen wird die Leiste. Zurück genauso.
+const roWrap = $('.ro-wrap');
 let pickOpen = false;
 function togglePicker(open = !pickOpen){
   if (open === pickOpen) return;
-  pickOpen = open; themeBtn.setAttribute('aria-expanded', open);
-  picker.classList.toggle('open', open); picker.inert = !open;
+  pickOpen = open; themeBtn.setAttribute('aria-expanded', open); picker.inert = !open;
+  const rb = themeBtn.getBoundingClientRect(), rp = roWrap.getBoundingClientRect();
+  const btn = `translate(${rb.left - rp.left}px, ${rb.top - rp.top}px) scale(${rb.width / rp.width}, ${rb.height / rp.height})`;
+  const dur = RM ? 1 : open ? 620 : 380;
+  if (open){
+    picker.classList.add('show'); delete picker.dataset.hide; themeBtn.dataset.hide = '1';
+    roWrap.classList.add('picking'); picker.classList.add('open');
+    picker.animate([{ transform: btn }, { transform: 'none' }], { duration: dur, easing: 'cubic-bezier(.2,1.2,.35,1)', fill: 'forwards' });
+  } else {
+    picker.classList.remove('open'); roWrap.classList.remove('picking');
+    picker.animate([{ transform: 'none' }, { transform: btn }], { duration: dur, easing: 'cubic-bezier(.55,0,.75,.35)', fill: 'forwards' })
+      .finished.then(() => { if (!pickOpen){ picker.classList.remove('show'); picker.dataset.hide = '1'; delete themeBtn.dataset.hide; } });
+  }
   tone({ f: open ? 600 : 700, f2: open ? 820 : 520, t: .06, v: .05, send: .2 }); buzz(5);
 }
 themeBtn.addEventListener('click', () => togglePicker());
