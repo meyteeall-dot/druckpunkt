@@ -891,38 +891,46 @@ vec3 tBW(vec2 uv, vec2 b){
   m = mix(m, .9, smoothstep(0., .012, st) * (1. - smoothstep(.05, .062, st)));
   return vec3(m);
 }
-// 2 Porzellan: glasiertes Weiß, kräftig hellblaue Malerei wie Zwiebelmuster/Delft:
-//   Tellerspiegel mit Rosette und Blattkranz, gezackte Borte mit ausgesparten Pünktchen, außen Streublumen und Ranken
+// 2 Porzellan: gedämpftes Elfenbein, kräftig hellblaue Malerei nur an den Rändern, damit die Mitte ruhig bleibt:
+//   großer Teller unten links angeschnitten (Rosette, Blattkranz, Zackenborte), Blütenzweig am rechten Rand
 vec3 tPorcelain(vec2 uv, vec2 b){
   float asp = uRes.x / uRes.y;
   vec2 p = vec2(b.x * asp, b.y);
-  vec3 col = mix(vec3(.978, .975, .958), vec3(.93, .94, .955), smoothstep(0., 1., uv.y));
-  vec3 cob = vec3(.07, .4, .95), wash = vec3(.55, .74, 1.);
+  vec3 col = mix(vec3(.9, .895, .875), vec3(.83, .838, .845), smoothstep(0., 1., uv.y));
+  col *= 1. - .13 * smoothstep(.3, .85, length((uv - vec2(.5, .45)) * vec2(1., .75)));
+  vec3 cob = vec3(.1, .4, .92), wash = vec3(.6, .75, .98);
   float ink = 0., wsh = 0.;
-  vec2 d = p - vec2(.5 * asp, .5); float r = length(d), an = atan(d.y, d.x);
-  float pr = .1 * (.5 + .5 * pow(abs(cos(an * 4.)), .7));                 // Rosette, 8 Blütenblätter
-  wsh = max(wsh, fill(r - pr)); ink = max(ink, line(r - pr, .0022));
-  ink = max(ink, fill(r - .02)); ink *= 1. - fill(r - .009);              // Mitte: Punkt mit Aussparung
-  ink = max(ink, line(r - .135, .0028));
-  float sa = mod(an + .3927, .7854) - .3927;                              // Blattkranz: 8 Blätter
+  // Teller: gleiche Malerei wie zuvor, aber 1,25-fach und in die Ecke gerückt
+  vec2 d = (p - vec2(-.12, 1.1)) / 1.1; float r = length(d), an = atan(d.y, d.x);
+  float pr = .1 * (.5 + .5 * pow(abs(cos(an * 4.)), .7));
+  wsh = max(wsh, fill(r - pr)); ink = max(ink, line(r - pr, .0018));
+  ink = max(ink, line(r - .135, .0022));
+  float sa = mod(an + .3927, .7854) - .3927;
   float leaf = length(vec2(r - .175, sa * r) * vec2(1., 2.3)) - .03;
-  wsh = max(wsh, fill(leaf)); ink = max(ink, line(leaf, .0018));
-  float outer = .272 + .014 * cos(an * 20.);                               // Borte mit Zacken
+  wsh = max(wsh, fill(leaf)); ink = max(ink, line(leaf, .0015));
+  float outer = .272 + .014 * cos(an * 20.);
   float band = fill(max(.243 - r, r - outer));
   float dt = length(vec2(r - .257, (fract(an * 20. / 6.2832 + .5) - .5) * 6.2832 / 20. * r)) - .0062;
   ink = max(ink, band * (1. - fill(dt)));
-  ink = max(ink, line(r - .302, .0018));
-  float outside = smoothstep(.32, .345, r);                                // außen: Streublumen in versetzten Reihen
-  vec2 g = p * 6.; g.x += .5 * mod(floor(g.y), 2.);
-  vec2 f = fract(g) - .5; float fr = length(f), fa = atan(f.y, f.x);
-  float flower = fr - .13 * (.62 + .38 * cos(fa * 5. + floor(g.x) * 1.7));
-  wsh = max(wsh, fill(flower) * outside);
-  ink = max(ink, max(line(flower, .02), fill(fr - .035)) * outside);
-  float v = p.y * 6. + .32 * sin(p.x * 13. + p.y * 3.);                   // Ranken zwischen den Reihen
-  ink = max(ink, line(fract(v) - .5, .022) * outside * (1. - fill(fr - .2)));
-  col = mix(col, wash, wsh * .8);
+  ink = max(ink, line(r - .302, .0016));
+  // Blütenzweig am rechten Rand: geschwungene Ranke mit drei Blüten und Blättern
+  float yv = clamp((p.y - .64) / .26, 0., 1.);
+  float vx = asp + .01 - .07 * sin(yv * 3.1416) - .03 * yv;              // Ranke als Kurve x(y)
+  float onv = step(.64, p.y) * step(p.y, .9);
+  ink = max(ink, line(p.x - vx, .0022) * onv);
+  for (int k = 0; k < 3; k++){
+    float fk = float(k), ty = .68 + fk * .085;
+    vec2 c = vec2(asp + .01 - .07 * sin((ty - .64) / .26 * 3.1416) - .03 * (ty - .64) / .26 - .035 + fk * .012, ty);
+    vec2 q = p - c; float fr = length(q), fa = atan(q.y, q.x);
+    float flower = fr - .026 * (.62 + .38 * cos(fa * 5. + fk));
+    wsh = max(wsh, fill(flower)); ink = max(ink, max(line(flower, .0016), fill(fr - .006)));
+    vec2 lq = q - vec2(.03, -.02); lq = mat2(.8, .6, -.6, .8) * lq;     // Blatt neben jeder Blüte
+    float lf = length(lq * vec2(1., 2.2)) - .016;
+    wsh = max(wsh, fill(lf)); ink = max(ink, line(lf, .0013));
+  }
+  col = mix(col, wash, wsh * .75);
   col = mix(col, cob, clamp(ink, 0., 1.));
-  col += .045 * lay(uv, vec2(.22, .12), vec2(.35, .2));                    // Glanz der Glasur
+  col += .03 * lay(uv, vec2(.25, .15), vec2(.35, .2));                    // Glanz der Glasur
   return col;
 }
 // 3 Tiefsee: dunkles Petrol, wandernde Lichtnetze (Kaustiken) und Lichtstrahlen von oben
@@ -1111,11 +1119,11 @@ void main(){
     refr /= SPW;
   }
   float l = dot(refr, vec3(.299, .587, .114));
-  refr = mix(vec3(l), refr, 1.2) * 1.05 + .015;
+  refr = mix(vec3(l), refr, 1.2) * mix(1.05, 1., uLight) + .015 * (1. - uLight);   // auf hellem Grund nicht aufhellen, sonst grell
 
   float F = pow(1. - N.z, 3.);
-  vec3 refl = bgAt(vP + n2 * (B * 2.2 + depth)) * 1.25 + vec3(.55, .6, .7) * smoothstep(.2, -.9, n2.y) * .5;
-  vec3 col = mix(refr, refl, F * .8 * (1. - .9 * bf));   // dünner Hals spiegelt kaum
+  vec3 refl = bgAt(vP + n2 * (B * 2.2 + depth)) * mix(1.25, .97, uLight) + vec3(.55, .6, .7) * smoothstep(.2, -.9, n2.y) * .5 * (1. - uLight);
+  vec3 col = mix(refr, refl, F * mix(.8, .5, uLight) * (1. - .9 * bf));   // dünner Hals spiegelt kaum
 
   vec2 L = normalize(vec2(-.6, -.8));
   float up = max(dot(n2, L), 0.), dn = max(dot(n2, -L), 0.);
@@ -1145,11 +1153,11 @@ void main(){
 const THEMES = {
   color:     { name: 'Farbe',           bg: 0, glow: [1, .55, .22], sw: 'linear-gradient(135deg,#1a6bff,#9b46ff 55%,#ff8a3d)' },
   bw:        { name: 'Schwarz-Weiß',    bg: 1, glow: [1, 1, 1],     sw: 'linear-gradient(135deg,#f4f4f4 50%,#0d0d0d 50%)' },
-  porcelain: { name: 'Porzellan',       bg: 2, glow: [.2, .5, 1],   sw: 'radial-gradient(circle,#1f6fe8 0 26%,#f7f6f1 30% 46%,#1f6fe8 50% 58%,#f7f6f1 62%)', light: 1 },
-  sea:       { name: 'Tiefsee',         bg: 3, glow: [.2, 1, .9],   sw: 'radial-gradient(circle at 40% 30%,#3ff0e0,#04404a 55%,#00141a)' },
   sunset:    { name: 'Sonnenuntergang', bg: 4, glow: [1, .7, .25],  sw: 'linear-gradient(180deg,#3d1473,#ee4d85 55%,#ffa33a)' },
-  aurora:    { name: 'Aurora',          bg: 5, glow: [.3, 1, .65],  sw: 'linear-gradient(180deg,#020510 10%,#9b5cff 45%,#3dffa0 75%,#020510)' },
+  sea:       { name: 'Tiefsee',         bg: 3, glow: [.2, 1, .9],   sw: 'radial-gradient(circle at 40% 30%,#3ff0e0,#04404a 55%,#00141a)' },
   neon:      { name: 'Neon',            bg: 6, glow: [1, .25, .65], sw: 'conic-gradient(#ff3fa4,#1fe6ff,#ff3fa4)' },
+  porcelain: { name: 'Porzellan',       bg: 2, glow: [.2, .5, 1],   sw: 'radial-gradient(circle,#1f6fe8 0 26%,#f7f6f1 30% 46%,#1f6fe8 50% 58%,#f7f6f1 62%)', light: 1 },
+  aurora:    { name: 'Aurora',          bg: 5, glow: [.3, 1, .65],  sw: 'linear-gradient(180deg,#020510 10%,#9b5cff 45%,#3dffa0 75%,#020510)' },
   mono:      { name: 'Mono Rot',        bg: 1, glow: [1, .23, .28], sw: 'radial-gradient(circle,#ff3b47 0 30%,transparent 34%),linear-gradient(135deg,#f4f4f4 50%,#0d0d0d 50%)' }
 };
 const THEME_GL = { bg: 0, glow: THEMES.color.glow, light: 0 };   // was der Shader gerade ansteuern soll
