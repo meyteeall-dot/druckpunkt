@@ -975,7 +975,7 @@ void main(){
 
 const WAVES = false;   // Oberflächen-Welle bei Berührung: testweise aus
 // Tropfen-Bindung (CSS-px): Brücke bildet sich erst bei FORM Abstand, hält dann wie ein zäher Faden und reißt bei BREAK.
-const MERGE = 10, FORM = 2, BREAK = 30, ATTR = 10;   // ATTR: ab hier lehnt sich der Nachbar einem gezogenen Tropfen entgegen
+const MERGE = 10, FORM = 2, BREAK = 14, ATTR = 10;   // ATTR: ab hier lehnt sich der Nachbar einem gezogenen Tropfen entgegen
 const BA = new Float32Array(16), BR = new Float32Array(16);
 const NR = new Float32Array(32), NJ = new Float32Array(32), NQ = new Float32Array(32), NG = new Float32Array(32);
 
@@ -1058,6 +1058,15 @@ function initGL(){
     return Math.min(L.r[1] ? L.r[0] / 100 * Math.min(bw2, bh2) : L.r[0], Math.min(bw2, bh2) / 2);
   }
   // Feder pro Linse: festgehalten straff und gedämpft, losgelassen weich und nachschwingend (Wackelpudding)
+  const sigOf = (L, hw, hh) => L.big ? 60 : Math.min(hw, hh) * .6 + 8;   // Reichweite der Verformung: örtliche Beule
+  const clamp = (v, a) => Math.max(-a, Math.min(a, v));
+  // Spitze eines Tropfens zum Nachbarn hin: Punkt seiner zugewandten Kante auf Höhe des Ankers, samt Ausbeulung dort
+  function tip(I, s, horiz){
+    const L = I.L, sg = sigOf(L, I.hw, I.hh);
+    const ex = horiz ? s * I.hw : clamp(L.ax, I.hw * .8), ey = horiz ? clamp(L.ay, I.hh * .8) : s * I.hh;
+    const w = Math.exp(-((ex - L.ax) ** 2 + (ey - L.ay) ** 2) / (sg * sg));
+    return { x: I.cx + ex + L.dx * w, y: I.cy + ey + L.dy * w };
+  }
   function physics(L, hw, hh, cx, cy, dt){
     const held = L.grab !== null, R = Math.min(hw, hh);
     let tx = 0, ty = 0;
@@ -1067,7 +1076,7 @@ function initGL(){
       tx = L.fvx * 40; ty = L.fvy * 40;
       const m = Math.hypot(tx, ty); if (m > 38){ tx *= 38 / m; ty *= 38 / m; }
     } else if (held){
-      const ex = L.px - L.p0x, ey = L.py - L.p0y, f = .85 / (1 + Math.hypot(ex, ey) / (R * 1.1));   // Gummiband
+      const ex = L.px - L.p0x, ey = L.py - L.p0y, f = .7 / (1 + Math.hypot(ex, ey) / R);   // Gummiband
       tx = ex * f; ty = ey * f;
     } else { tx = L.atx; ty = L.aty; }                          // Anschmiegen an gebundene/nahe Tropfen
     const k = held ? 520 : 190, c = held ? 40 : L.atx || L.aty ? 12 : 6.5;
@@ -1104,7 +1113,7 @@ function initGL(){
     gl.enable(gl.BLEND);
     gl.useProgram(pLens);
     gl.uniform2f(pLens.u.uRes, cv.width, cv.height); gl.uniform1f(pLens.u.uDpr, dpr); gl.uniform1i(pLens.u.uBg, 0);
-    gl.uniform1f(pLens.u.uK, 4 * dpr);   // Tropfen selbst kaum weich vereinigt: die Verbindung macht nur der Faden
+    gl.uniform1f(pLens.u.uK, 10 * dpr);   // nur gebundene Tropfen sind gruppiert: füllt die Spalten neben der Kontaktstelle als Meniskus
     let k = Math.min(1, Math.max(0, (now - VF.t0) / 380)); k = k * k * (3 - 2 * k);
     // 1) sichtbare Gläser sammeln
     const items = [];
@@ -1127,12 +1136,12 @@ function initGL(){
         const B = items[j]; if (B.solo) continue;
         const ddx = B.cx - A.cx, ddy = B.cy - A.cy, m = Math.hypot(ddx, ddy) || 1, ux = ddx / m, uy = ddy / m;
         // Abstand der Ränder, abzüglich wie weit sich jeder Tropfen gerade zum anderen hin ausbeult
-        const reach = L => L.dx * ux + L.dy * uy;   // Ausbeulung zum Nachbarn hin, Wegziehen zählt negativ
         const horiz = Math.abs(ddx) - A.hw - B.hw > Math.abs(ddy) - A.hh - B.hh;
         // nur echte Seitennachbarn (liegen sich gegenüber) dürfen sich binden, keine schrägen
         const side = (horiz ? Math.min(A.cy + A.hh, B.cy + B.hh) - Math.max(A.cy - A.hh, B.cy - B.hh)
                             : Math.min(A.cx + A.hw, B.cx + B.hw) - Math.max(A.cx - A.hw, B.cx - B.hw)) > 20;
-        const gap = (horiz ? Math.abs(ddx) - A.hw - B.hw : Math.abs(ddy) - A.hh - B.hh) - reach(A.L) + reach(B.L);
+        const sg = horiz ? Math.sign(ddx) || 1 : Math.sign(ddy) || 1, ta = tip(A, sg, horiz), tb = tip(B, -sg, horiz);
+        const gap = horiz ? (tb.x - ta.x) * sg : (tb.y - ta.y) * sg;   // gemessen zwischen den Spitzen, nicht pauschal
         const key = A.L.id + ':' + B.L.id, held = A.L.grab !== null || B.L.grab !== null;
         let bd = bonds.get(key), bonded = !!bd && !bd.dying;
         if (!bonded && held && side && gap < FORM && !RM){   // nur aktiv: sonst ketten sich nachschwingende Tropfen zusammen
@@ -1146,9 +1155,10 @@ function initGL(){
         }
         if (held && side && (bonded || gap < ATTR)){
           const pull = bonded ? Math.min(14, 4 + Math.max(0, gap) * .45) : (ATTR - gap) * .4;
-          for (const [I, sx, sy] of [[A, ux, uy], [B, -ux, -uy]]){
+          for (const [I, s, t] of [[A, sg, tb], [B, -sg, ta]]){
             if (I.L.grab !== null) continue;
-            I.L.ax = sx * I.hw * .9; I.L.ay = sy * I.hh * .9; I.L.atx += sx * pull; I.L.aty += sy * pull;
+            if (horiz){ I.L.ax = s * I.hw * .9; I.L.ay = clamp(t.y - I.cy, I.hh * .8); I.L.atx += s * pull; }
+            else { I.L.ay = s * I.hh * .9; I.L.ax = clamp(t.x - I.cx, I.hw * .8); I.L.aty += s * pull; }
           }
         }
         if (bd){
@@ -1157,7 +1167,7 @@ function initGL(){
           bd.v += ((dying ? 900 : 240) * ((dying ? 0 : 1) - bd.g) - (dying ? 55 : 12) * bd.v) * dt; bd.g += bd.v * dt;
           if (dying && bd.g < .03){ bonds.delete(key); bd = null; }
         }
-        if (bd){ pairs.push({ A, B, gap, horiz, g: Math.max(0, bd.g) }); find(A).p = find(B); A.bonded = B.bonded = true; }
+        if (bd){ pairs.push({ A, B, gap, horiz, sg, g: Math.max(0, bd.g) }); find(A).p = find(B); A.bonded = B.bonded = true; }
       }
     }
     // 3) Physik und Form-Parameter
@@ -1166,7 +1176,7 @@ function initGL(){
       if (!RM) physics(L, hw, hh, cx, cy, dt);
       it.S = 1 + .07 * L.s;
       it.ext = Math.hypot(L.dx, L.dy) + Math.max(hw, hh) * Math.abs(it.S - 1);
-      it.sig = L.big ? 60 : Math.min(hw, hh) + 10; it.rad = radius(L, r.width, r.height);
+      it.sig = sigOf(L, hw, hh); it.rad = radius(L, r.width, r.height);
       it.bev = Math.max(9, Math.min(46, Math.min(hw, hh) * .62));
       L.g = L.el.classList.contains('down') ? 1 : L.g * .94;   // Druck-Leuchten klingt weich aus
       it.fx = cx; it.fy = cy;
@@ -1179,14 +1189,10 @@ function initGL(){
     for (const it of items){ const g = find(it); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(it); }
     // Glasfaden je Bindung: von Kontaktstelle zu Kontaktstelle (mit der Ausbeulung), dünner je weiter auseinander
     const threads = new Map();
-    for (const { A, B, gap, horiz, g: grow } of pairs){
-      const ax = horiz ? 'cy' : 'cx', ah = horiz ? 'hh' : 'hw';
-      const lo = Math.max(A[ax] - A[ah], B[ax] - B[ah]), hi = Math.min(A[ax] + A[ah], B[ax] + B[ah]);
-      const mid = lo < hi ? (lo + hi) / 2 : (A[ax] + B[ax]) / 2, room = lo < hi ? (hi - lo) / 2 : 6;
-      const t = Math.min(1, Math.max(0, gap / BREAK)), rad = Math.max(1.5, Math.min(10, room * .8) * (1 - t) + 1.5 * t) * grow;
+    for (const { A, B, gap, horiz, sg, g: grow } of pairs){
+      const t = Math.min(1, Math.max(0, gap / BREAK)), rad = (8 * (1 - t) + 1.5 * t) * grow;
       if (rad < .4) continue;
-      const sg = horiz ? Math.sign(B.cx - A.cx) : Math.sign(B.cy - A.cy);
-      const end = (I, s) => horiz ? [I.cx + s * (I.hw - rad) + I.L.dx, mid + I.L.dy] : [mid + I.L.dx, I.cy + s * (I.hh - rad) + I.L.dy];
+      const end = (I, s) => { const q = tip(I, s, horiz); return horiz ? [q.x - s * rad, q.y] : [q.x, q.y - s * rad]; };
       const g = find(A); if (!threads.has(g)) threads.set(g, []);
       threads.get(g).push([...end(A, sg), ...end(B, -sg), rad, rad * 1.2 + 4]);   // kleiner Übergang: Faden schmiegt sich nur an der Kontaktstelle an
     }
