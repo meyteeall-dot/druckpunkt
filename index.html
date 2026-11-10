@@ -54,8 +54,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:none}
 .gl #gl{display:block}
 .gl .aura,.gl .dots{display:none}
-.gl{--glass-bg:linear-gradient(145deg,rgba(255,255,255,.05),rgba(255,255,255,0) 60%);--glass-edge:inset 0 0 0 1px rgba(255,255,255,.07)}
-.gl .glass{-webkit-backdrop-filter:none;backdrop-filter:none}
+.gl{--glass-bg:transparent;--glass-edge:inset 0 0 0 0 transparent;--glass-drop:0 18px 30px -18px rgba(0,10,40,.55)}
+.gl .glass{-webkit-backdrop-filter:none;backdrop-filter:none;text-shadow:0 1px 3px rgba(0,10,40,.45)}
+.gl .knob-face{-webkit-backdrop-filter:none;backdrop-filter:none}
+.gl .key .sheen{display:none}
+.gl .key .glyph{color:#fff}
+.gl .key .lbl,.gl .readout .k,.gl .sw .l,.gl .tab{color:rgba(255,255,255,.82)}
 
 /* ---------- Atmosphäre ---------- */
 .aura{position:fixed;inset:-25%;z-index:0;pointer-events:none;
@@ -110,9 +114,9 @@ body.glow .aura.hot{opacity:1}
 
 .stage{position:relative;flex:1;min-height:0;margin:12px 0}
 .view{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:14px;
-  overflow:auto;opacity:0;transform:translateY(18px) scale(.96);filter:blur(8px);pointer-events:none;
-  transition:opacity .35s ease,transform .65s var(--spring),filter .4s ease}
-.view.on{opacity:1;transform:none;filter:none;pointer-events:auto}
+  overflow:auto;opacity:0;transform:translateY(18px) scale(.96);pointer-events:none;
+  transition:opacity .35s ease,transform .65s var(--spring)}
+.view.on{opacity:1;transform:none;pointer-events:auto}
 .view > .inner{margin:auto 0;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
 .cap{font-size:12.5px;color:var(--muted);text-align:center;max-width:32ch;line-height:1.5}
 .cap b{color:var(--ink);font-weight:700}
@@ -234,13 +238,13 @@ body.glow .aura.hot{opacity:1}
 .tab:active svg{transform:scale(.8);transition-duration:.1s}
 .tab[aria-selected="true"]{color:var(--accent-hot)}
 .tab[aria-selected="true"] svg{filter:drop-shadow(0 0 6px rgba(255,138,61,.55))}
-.gl .ind{background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.02));
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 8px 18px -8px rgba(0,0,0,.55)}
+.gl .ind{background:none;box-shadow:0 10px 18px -10px rgba(0,10,40,.5)}
+.gl .tab[aria-selected="true"]{color:var(--accent-hot)}
 
 @media (prefers-reduced-motion:reduce){
   .aura,.brand .dot,.pill.ready{animation:none}
   .aura{translate:none}
-  .view{transition:opacity .2s;filter:none;transform:none}
+  .view{transition:opacity .2s;transform:none}
 }
 </style>
 </head>
@@ -755,6 +759,7 @@ function show(t, silent){
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
   $('.tabs').style.setProperty('--i', i);
   if (!silent && !RM) $('.ind').animate([{ scale: '1 1' }, { scale: '1.25 .88', offset: .3 }, { scale: '1 1' }], { duration: 560, easing: 'ease-out' });  // Glas "dehnt" sich beim Gleiten
+  if (VF.cur !== 'v-' + t){ VF.prev = VF.cur; VF.cur = 'v-' + t; VF.t0 = silent ? -1e9 : performance.now(); }
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + t));
   if (t === 'sparks') startSparks(); else stopSparks();
   if (!silent){ tone({ f: 540, f2: 620, t: .05, v: .08, send: .1 }); hiss({ type: 'highpass', f: 5000, t: .01, v: .12, send: 0 }); buzz(6); }
@@ -778,70 +783,105 @@ document.addEventListener('pointermove', light); document.addEventListener('poin
 document.addEventListener('pointerup', unlight); document.addEventListener('pointercancel', unlight);
 
 /* =================== Echte Lichtbrechung (WebGL2) ===================
-   Ein Vollbild-Shader zeichnet den Hintergrund. Jedes .glass/.ind ist eine Linse (Rechteck mit Radius):
-   am Rand wird der Hintergrund nach innen gezogen (Brechung), je Farbkanal leicht verschieden (Dispersion),
-   dazu Lichtkante oben links und gegenüber. Ohne WebGL2 bleibt das CSS-Glas (Blur) bestehen. */
-const GLN = 24;
-const GL_VS = `#version 300 es
+   1) Hintergrund in kleiner Auflösung in eine Textur (er ist weich, das kostet fast nichts).
+   2) Textur auf den Schirm.
+   3) Jede Linse (.glass/.ind) als eigenes Viereck: dickes Klarglas mit physikalischer Brechung
+      (Snellius, je Farbkanal eigener Brechungsindex), Fresnel-Spiegelung, Lichtring, Kaustik.
+   Ohne WebGL2 bleibt das CSS-Glas (Blur) bestehen. */
+const VF = { cur: null, prev: null, t0: -1e9 };   // Seitenwechsel: Linsen blenden mit der Ansicht
+
+const GL_FULL_VS = `#version 300 es
 void main(){ vec2 v = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(v * 2. - 1., 0., 1.); }`;
-const GL_FS = `#version 300 es
+
+const GL_BG_FS = `#version 300 es
 precision highp float;
-uniform vec2 uRes; uniform vec2 uPar; uniform float uT, uHot, uDpr; uniform int uN;
-uniform vec4 uR[${GLN}];   // Mitte x,y und halbe Breite/Höhe in Geräte-Pixeln
-uniform vec4 uP[${GLN}];   // Eckenradius, Kantenbreite, Deckkraft
+uniform vec2 uRes, uPar; uniform float uT, uHot;
 out vec4 o;
+float lay(vec2 b, vec2 c, vec2 r){ vec2 d = (b - c) / r; return exp(-dot(d, d) * 2.); }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes; uv.y = 1. - uv.y;
+  float s = sin(uT * .11), a = s * .12, cs = cos(a), sn = sin(a);
+  vec2 b = mat2(cs, sn, -sn, cs) * (uv - .5 + uPar * .025) + .5 + s * vec2(.04, .03);
+  vec3 col = mix(vec3(.05,.10,.32), vec3(.01,.03,.12), smoothstep(0., 1., uv.y));
+  col = mix(col, vec3(.10,.45,1.),  .90 * lay(b, vec2(.12,.10), vec2(.60,.32)));
+  col = mix(col, vec3(.58,.28,1.),  .75 * lay(b, vec2(.95,.32), vec2(.45,.38)));
+  col = mix(col, vec3(.08,.85,.95), .70 * lay(b, vec2(.05,.70), vec2(.42,.30)));
+  col = mix(col, vec3(1.,.52,.16),  .85 * lay(b, vec2(.88,.90), vec2(.55,.32)));
+  col = mix(col, vec3(1.,.80,.35),  .45 * lay(b, vec2(.40,.55), vec2(.30,.18)));
+  col = mix(col, vec3(1.,.45,.15), uHot * .8 * lay(b, vec2(.5,.6), vec2(.5,.4)));
+  col *= 1. + .14 * sin(b.x * 7. + b.y * 4. + uT * .15);   // weiche Bänder, damit das Glas etwas zu brechen hat
+  o = vec4(col, 1.);
+}`;
 
-float lay(vec2 b, vec2 c, vec2 r, float a){ return a * (1. - clamp(length((b - c) / r) / .7, 0., 1.)); }
+const GL_COPY_FS = `#version 300 es
+precision mediump float;
+uniform vec2 uRes; uniform sampler2D uBg;
+out vec4 o;
+void main(){
+  vec3 c = texture(uBg, gl_FragCoord.xy / uRes).rgb;
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;   // gegen Farbstufen
+  o = vec4(c, 1.);
+}`;
 
-vec3 bg(vec2 p){
-  vec2 uv = p / uRes;
-  vec3 col = mix(vec3(.047,.09,.2), vec3(.02,.035,.07), smoothstep(0., .6, length((uv - vec2(.5,0.)) / vec2(1.2,.8))));
-  // Aura: driftet langsam und wandert leicht mit dem Finger
-  vec2 q = (p + uPar * 22. * uDpr) / uRes - .5;
-  float s = .5 + .5 * sin(uT * .12), a = s * .14, cs = cos(a), sn = sin(a);
-  q = mat2(cs, sn, -sn, cs) * q - (s * 2. - 1.) * vec2(.03, .035);
-  vec2 b = (q + .5 + .25) / 1.5;
-  col = mix(col, vec3(.16,.37,1.), lay(b, vec2(.18,.18), vec2(.38,.30), .42));
-  col = mix(col, vec3(.59,.27,1.), lay(b, vec2(.78,.26), vec2(.45,.35), .30));
-  col = mix(col, vec3(1.,.47,.16), lay(b, vec2(.82,.84), vec2(.34,.28), .20));
-  col = mix(col, vec3(.16,.78,.86), lay(b, vec2(.20,.88), vec2(.30,.26), .22));
-  col = mix(col, vec3(1.,.51,.2), uHot * lay(b, vec2(.5,.6), vec2(.40,.32), .32));
-  col = mix(col, vec3(1.,.59,.27), uHot * lay(b, vec2(.15,.30), vec2(.30,.24), .18));
-  // Punktraster: macht die Brechung am Glasrand sichtbar
-  float g = 22. * uDpr;
-  float d = length(mod(p, g) - g * .5) / uDpr;
-  float m = 1. - clamp(length((uv - vec2(.5,.45)) / vec2(.8,.7)), 0., 1.);
-  col += vec3(.59,.7,1.) * (1. - smoothstep(.9, 1.5, d)) * .12 * m;
-  return col;
-}
-float box(vec2 p, vec4 r, float rad){
-  vec2 q = abs(p - r.xy) - r.zw + rad;
-  return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - rad;
+const GL_LENS_VS = `#version 300 es
+uniform vec2 uRes; uniform vec4 uR;
+out vec2 vP;
+const vec2 Q[6] = vec2[6](vec2(-1,-1), vec2(1,-1), vec2(1,1), vec2(-1,-1), vec2(1,1), vec2(-1,1));
+void main(){
+  vec2 p = uR.xy + Q[gl_VertexID] * (uR.zw + 2.);
+  vP = p;
+  gl_Position = vec4(p.x / uRes.x * 2. - 1., 1. - p.y / uRes.y * 2., 0., 1.);
+}`;
+
+const GL_LENS_FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform vec4 uR; uniform vec3 uP; uniform float uDpr; uniform sampler2D uBg;
+in vec2 vP; out vec4 o;
+float box(vec2 p){ vec2 q = abs(p - uR.xy) - uR.zw + uP.x; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - uP.x; }
+vec3 bgAt(vec2 p){ return texture(uBg, vec2(p.x / uRes.x, 1. - p.y / uRes.y)).rgb; }
+vec2 bend(vec3 N, float ior, float T, float lim){
+  vec3 r = refract(vec3(0., 0., -1.), N, 1. / ior);
+  vec2 off = r.xy / max(-r.z, .2) * T;
+  return off * min(1., lim / max(length(off), 1e-4));
 }
 void main(){
-  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-  vec3 base = bg(p);
-  int k = -1; float dk = 0.;
-  for (int i = 0; i < uN; i++){
-    float d = box(p, uR[i], uP[i].x);
-    if (d < .5 && uP[i].z > .01){ k = i; dk = d; }   // das oberste Glas gewinnt
-  }
-  if (k < 0){ o = vec4(base, 1.); return; }
-  vec4 R = uR[k]; float rad = uP[k].x, bev = uP[k].y, al = uP[k].z;
-  vec2 n = vec2(box(p + vec2(1.,0.), R, rad) - box(p - vec2(1.,0.), R, rad),
-                box(p + vec2(0.,1.), R, rad) - box(p - vec2(0.,1.), R, rad));
-  n /= max(length(n), 1e-4);
-  float depth = -dk, t = clamp(depth / bev, 0., 1.);
-  float f = pow(1. - t, 2.) * bev * 1.1;              // Brechung: stark am Rand, innen glatt
-  vec3 c = vec3(bg(p + n * f).r, bg(p + n * f * 1.09).g, bg(p + n * f * 1.18).b);
-  float l = dot(c, vec3(.299,.587,.114));
-  c = mix(vec3(l), c, 1.3) * 1.08 + .04;               // satter und heller wie echtes Glas
-  vec2 L = normalize(vec2(-.55, -.83));
-  float rim = pow(1. - t, 3.);
-  c += rim * (pow(max(dot(n, L), 0.), 1.5) * .85 + pow(max(dot(n, -L), 0.), 2.) * .4);
-  c += vec3(.9,.95,1.) * (1. - smoothstep(0., 1.6 * uDpr, depth)) * .28;
-  c += (1. - smoothstep(0., bev * 2.2, depth)) * .035;
-  o = vec4(mix(base, c, clamp(.5 - dk, 0., 1.) * al), 1.);
+  float d = box(vP), cov = clamp(.5 - d, 0., 1.);
+  if (cov <= 0.) discard;
+  float B = uP.y, depth = max(-d, 0.), x = clamp(depth / B, 0., 1.), k = 1. - x;
+  vec2 n2 = vec2(box(vP + vec2(1., 0.)) - box(vP - vec2(1., 0.)), box(vP + vec2(0., 1.)) - box(vP - vec2(0., 1.)));
+  n2 /= max(length(n2), 1e-4);
+  // Querschnitt: Viertelkreis am Rand + flache Lupen-Wölbung über die ganze Fläche
+  vec2 dome = (vP - uR.xy) / max(uR.z, uR.w) * .22;
+  vec3 N = normalize(vec3(n2 * k + dome * x, sqrt(max(1. - k * k, 0.)) + .015));
+
+  // Brechung, Dispersion: Blau bricht stärker als Rot
+  float T = B * 1.6, lim = B * 2.6;
+  vec3 refr = vec3(bgAt(vP + bend(N, 1.40, T, lim)).r,
+                   bgAt(vP + bend(N, 1.50, T, lim)).g,
+                   bgAt(vP + bend(N, 1.62, T, lim)).b);
+  float l = dot(refr, vec3(.299, .587, .114));
+  refr = mix(vec3(l), refr, 1.2) * 1.05 + .015;
+
+  // Fresnel: am Rand spiegelt das Glas die Umgebung (außerhalb), oben heller wie Himmel
+  float F = pow(1. - N.z, 3.);
+  vec3 refl = bgAt(vP + n2 * (B * 2.2 + depth)) * 1.25 + vec3(.55, .6, .7) * smoothstep(.2, -.9, n2.y) * .5;
+  vec3 col = mix(refr, refl, F * .8);
+
+  vec2 L = normalize(vec2(-.6, -.8));
+  float up = max(dot(n2, L), 0.), dn = max(dot(n2, -L), 0.);
+  // dunkle Innenkante und harte helle Silhouette
+  col *= 1. - smoothstep(.0, .05, x) * (1. - smoothstep(.05, .12, x)) * .55;
+  col += (1. - smoothstep(0., 1.4 * uDpr, depth)) * (.35 + .5 * up);
+  // Lichtring etwas innerhalb der Kante (oben links stark, unten rechts schwächer)
+  float ring = smoothstep(.10, .18, x) * (1. - smoothstep(.22, .36, x));
+  col += ring * (pow(up, 2.5) * 1.15 + pow(dn, 3.) * .45);
+  // Kaustik: gebündeltes Licht an der lichtabgewandten Innenseite
+  col += refr * smoothstep(.02, .2, x) * (1. - smoothstep(.25, .65, x)) * pow(dn, 1.5) * 1.1;
+  // punktförmiger Glanz auf der Wölbung
+  vec3 H = normalize(normalize(vec3(-.45, -.65, .6)) + vec3(0., 0., 1.));
+  col += pow(max(dot(N, H), 0.), 120.) * 1.3;
+
+  o = vec4(col, cov * uP.z);
 }`;
 
 function initGL(){
@@ -849,54 +889,87 @@ function initGL(){
   const cv = $('#gl');
   const gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
   if (!gl) return;
-  const compile = (type, src) => {
-    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-    if (gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return sh;
-    console.warn(gl.getShaderInfoLog(sh)); return null;
+  const sh = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) return s;
+    console.warn(gl.getShaderInfoLog(s)); return null;
   };
-  const vs = compile(gl.VERTEX_SHADER, GL_VS), fs = compile(gl.FRAGMENT_SHADER, GL_FS);
-  if (!vs || !fs) return;
-  const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(pr)); return; }
-  gl.useProgram(pr);
-  const U = n => gl.getUniformLocation(pr, n);
-  const u = { res: U('uRes'), par: U('uPar'), t: U('uT'), hot: U('uHot'), dpr: U('uDpr'), n: U('uN'), r: U('uR[0]'), p: U('uP[0]') };
-  const lenses = $$('.glass, .ind'), radii = new Map(), R = new Float32Array(GLN * 4), P = new Float32Array(GLN * 4);
-  let w = 0, h = 0, dpr = 1, gx = 0, gy = 0, hot = 0;
+  const prog = (vs, fs, names) => {
+    const a = sh(gl.VERTEX_SHADER, vs), b = sh(gl.FRAGMENT_SHADER, fs);
+    if (!a || !b) return null;
+    const p = gl.createProgram(); gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)){ console.warn(gl.getProgramInfoLog(p)); return null; }
+    p.u = Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
+    return p;
+  };
+  const pBg = prog(GL_FULL_VS, GL_BG_FS, ['uRes', 'uPar', 'uT', 'uHot']);
+  const pCopy = prog(GL_FULL_VS, GL_COPY_FS, ['uRes', 'uBg']);
+  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg']);
+  if (!pBg || !pCopy || !pLens) return;
 
-  function radiusOf(el, bw, bh){
-    let k = radii.get(el);
-    if (!k){ const v = getComputedStyle(el).borderTopLeftRadius; k = [parseFloat(v) || 0, v.endsWith('%')]; radii.set(el, k); }
-    return Math.min(k[1] ? k[0] / 100 * Math.min(bw, bh) : k[0], Math.min(bw, bh) / 2);
-  }
-  function draw(now){
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  const lenses = $$('.glass, .ind').map(el => ({ el, view: el.closest('.view')?.id || null, r: null }));
+  let w = 0, h = 0, dpr = 1, bw = 1, bh = 1, gx = 0, gy = 0, hot = 0;
+
+  function size(){
     dpr = Math.min(devicePixelRatio || 1, 2);
     const cw = cv.clientWidth, ch = cv.clientHeight;
-    if (cw !== w || ch !== h){ w = cw; h = ch; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); gl.viewport(0, 0, cv.width, cv.height); }
+    if (cw === w && ch === h) return;
+    w = cw; h = ch; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    bw = Math.max(1, Math.ceil(cv.width / 8)); bh = Math.max(1, Math.ceil(cv.height / 8));
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, bw, bh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  function radius(L, bw2, bh2){
+    if (!L.r){ const v = getComputedStyle(L.el).borderTopLeftRadius; L.r = [parseFloat(v) || 0, v.endsWith('%')]; }
+    return Math.min(L.r[1] ? L.r[0] / 100 * Math.min(bw2, bh2) : L.r[0], Math.min(bw2, bh2) / 2);
+  }
+  function draw(now){
+    size();
     gx += (PX.x - gx) * .05; gy += (PX.y - gy) * .05;
     hot += ((document.body.classList.contains('glow') ? 1 : 0) - hot) * .04;
-    const op = new Map(); let n = 0;
-    for (const el of lenses){
-      if (n >= GLN) break;
-      const v = el.closest('.view'); let a = 1;
-      if (v){ a = op.get(v); if (a === undefined){ a = +getComputedStyle(v).opacity; op.set(v, a); } }
-      if (a < .02) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      const hw = r.width / 2, hh = r.height / 2, i = n * 4;
-      R[i] = (r.left + hw) * dpr; R[i + 1] = (r.top + hh) * dpr; R[i + 2] = hw * dpr; R[i + 3] = hh * dpr;
-      P[i] = radiusOf(el, r.width, r.height) * dpr;
-      P[i + 1] = Math.max(8, Math.min(24, Math.min(hw, hh) * .6)) * dpr;
-      P[i + 2] = a; n++;
-    }
-    gl.uniform2f(u.res, cv.width, cv.height); gl.uniform2f(u.par, gx, gy);
-    gl.uniform1f(u.t, RM ? 0 : now / 1000); gl.uniform1f(u.hot, hot); gl.uniform1f(u.dpr, dpr); gl.uniform1i(u.n, n);
-    gl.uniform4fv(u.r, R); gl.uniform4fv(u.p, P);
+
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, bw, bh);
+    gl.useProgram(pBg);
+    gl.uniform2f(pBg.u.uRes, bw, bh); gl.uniform2f(pBg.u.uPar, gx, gy);
+    gl.uniform1f(pBg.u.uT, RM ? 0 : now / 1000); gl.uniform1f(pBg.u.uHot, hot);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.useProgram(pCopy);
+    gl.uniform2f(pCopy.u.uRes, cv.width, cv.height); gl.uniform1i(pCopy.u.uBg, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.enable(gl.BLEND);
+    gl.useProgram(pLens);
+    gl.uniform2f(pLens.u.uRes, cv.width, cv.height); gl.uniform1f(pLens.u.uDpr, dpr); gl.uniform1i(pLens.u.uBg, 0);
+    let k = Math.min(1, Math.max(0, (now - VF.t0) / 380)); k = k * k * (3 - 2 * k);
+    for (const L of lenses){
+      const a = !L.view ? 1 : L.view === VF.cur ? k : L.view === VF.prev ? 1 - k : 0;
+      if (a < .02) continue;
+      const r = L.el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      const hw = r.width / 2, hh = r.height / 2;
+      gl.uniform4f(pLens.u.uR, (r.left + hw) * dpr, (r.top + hh) * dpr, hw * dpr, hh * dpr);
+      gl.uniform3f(pLens.u.uP, radius(L, r.width, r.height) * dpr, Math.max(9, Math.min(46, Math.min(hw, hh) * .62)) * dpr, a);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
   }
   const loop = now => { draw(now); requestAnimationFrame(loop); };
+  document.documentElement.classList.add('gl');   // vorher: Canvas hat display:none und Größe 0
   draw(performance.now());
-  document.documentElement.classList.add('gl');
   requestAnimationFrame(loop);
 }
 
