@@ -878,20 +878,28 @@ void main(){
 const GL_LENS_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform vec4 uR; uniform vec3 uP; uniform float uDpr; uniform sampler2D uBg;
-uniform vec3 uG;    // Druck-Leuchten: Position, Stärke
-uniform vec4 uJ;    // Zug: Anker relativ zur Mitte (xy), Verschiebung (zw)
-uniform vec2 uS;    // Quellen: Skalierung
-uniform float uSig; // Reichweite des Zugs
 uniform vec4 uW;    // Welle: Ursprung relativ zur Mitte (xy), Radius der Front (z), Stärke (w)
+// Index 0 ist dieses Glas, danach die Nachbarn, mit denen es verschmelzen kann.
+uniform vec4 uNR[8];  // Mitte, halbe Größe
+uniform vec4 uNJ[8];  // Zug: Anker relativ zur Mitte (xy), Verschiebung (zw)
+uniform vec4 uNQ[8];  // Eckenradius, Quellen-Skalierung, Reichweite des Zugs, Kantenbreite
+uniform vec4 uNG[8];  // Druck-Leuchten: Position, Stärke
+uniform int uNN; uniform float uK;   // Anzahl, Verschmelz-Reichweite
 in vec2 vP; out vec4 o;
 
-vec2 rest(vec2 p){
-  vec2 q = (p - uR.xy) / uS, a = uJ.xy / uS;
-  return q - uJ.zw * exp(-dot(q - a, q - a) / (uSig * uSig));
+vec2 restN(vec2 p, int i){
+  vec2 q = (p - uNR[i].xy) / uNQ[i].y, a = uNJ[i].xy / uNQ[i].y;
+  return q - uNJ[i].zw * exp(-dot(q - a, q - a) / (uNQ[i].z * uNQ[i].z));
 }
+float sdN(vec2 p, int i){
+  vec2 b = abs(restN(p, i)) - uNR[i].zw + uNQ[i].x;
+  return length(max(b, 0.)) + min(max(b.x, b.y), 0.) - uNQ[i].x;
+}
+// weiches Minimum: nahe Formen fließen mit einer Glasbrücke ineinander
 float box(vec2 p){
-  vec2 b = abs(rest(p)) - uR.zw + uP.x;
-  return length(max(b, 0.)) + min(max(b.x, b.y), 0.) - uP.x;
+  float d = sdN(p, 0);
+  for (int i = 1; i < uNN; i++){ float e = sdN(p, i), h = max(uK - abs(d - e), 0.) / uK; d = min(d, e) - h * h * uK * .25; }
+  return d;
 }
 vec3 bgAt(vec2 p){ return texture(uBg, vec2(p.x / uRes.x, 1. - p.y / uRes.y)).rgb; }
 vec2 bend(vec3 N, float ior, float T, float lim){
@@ -902,15 +910,23 @@ vec2 bend(vec3 N, float ior, float T, float lim){
 void main(){
   float d0 = box(vP);
   if (d0 > 3. * uDpr) discard;
+  float own = sdN(vP, 0);   // jeder Bildpunkt gehört dem nächsten Glas, sonst würde die Brücke doppelt gezeichnet
+  for (int i = 1; i < uNN; i++) if (sdN(vP, i) < own - .05) discard;   // Toleranz: bei Gleichstand zeichnen beide, sonst Löcher
   vec2 g = vec2(box(vP + vec2(1., 0.)) - box(vP - vec2(1., 0.)), box(vP + vec2(0., 1.)) - box(vP - vec2(0., 1.))) * .5;
   float gm = max(length(g), .05), d = d0 / gm;   // echte Distanz trotz Dehnung
   float cov = 1. - smoothstep(-uDpr, uDpr, d);
   if (cov <= 0.) discard;
   vec2 n2 = g / gm;
-  float B = uP.y, depth = max(-d, 0.), x = clamp(depth / B, 0., 1.), k = 1. - x;
+  // Wölbung und Kantenbreite über alle beteiligten Gläser gemischt: keine Naht in der Brücke
+  vec2 dome = vec2(0.); float B = 0., ws = 0.;
+  for (int i = 0; i < uNN; i++){
+    float w = exp(-max(sdN(vP, i), 0.) * 4. / uK) + 1e-4;
+    dome += restN(vP, i) / max(uNR[i].z, uNR[i].w) * w; B += uNQ[i].w * w; ws += w;
+  }
+  dome *= .22 / ws; B /= ws;
+  float depth = max(-d, 0.), x = clamp(depth / B, 0., 1.), k = 1. - x;
 
   // Oberfläche: Viertelkreis am Rand, Lupen-Wölbung, Welle vom Finger
-  vec2 dome = rest(vP) / max(uR.z, uR.w) * .22;
   vec2 rp = vP - uR.xy - uW.xy; float rr = length(rp), dr = rr - uW.z, lam = 15. * uDpr;
   float wave = uW.w * cos(dr / lam * 6.2832) * exp(-dr * dr / (lam * lam * 2.));
   vec2 tilt = n2 * k + dome * x + rp / max(rr, 1.) * wave * smoothstep(0., .4, x);
@@ -935,13 +951,17 @@ void main(){
   vec3 H = normalize(normalize(vec3(-.45, -.65, .6)) + vec3(0., 0., 1.));
   col += pow(max(dot(N, H), 0.), 120.) * 1.3;
 
-  float gd = length(vP - uG.xy) / max(uR.z, uR.w);
-  col += vec3(1., .55, .22) * uG.z * (exp(-gd * gd * 3.) * 1.1 + .15);
+  for (int i = 0; i < uNN; i++){   // Leuchten fließt auch durch die Brücke ins Nachbarglas
+    float gd = length(vP - uNG[i].xy) / max(uNR[i].z, uNR[i].w);
+    col += vec3(1., .55, .22) * uNG[i].z * (exp(-gd * gd * 3.) * 1.1 + .15 * (1. - smoothstep(-uK, uK, sdN(vP, i))));
+  }
   col = mix(bgAt(vP), col, smoothstep(0., .12, x));   // Rand fließt in den Hintergrund
   o = vec4(col, cov * uP.z);
 }`;
 
 const WAVES = false;   // Oberflächen-Welle bei Berührung: testweise aus
+const MERGE = 14;      // Verschmelz-Reichweite (CSS-px): Brücke ab ~7 px Abstand, Tasten (14) und Schalter (10) bleiben in Ruhe getrennt
+const NR = new Float32Array(32), NJ = new Float32Array(32), NQ = new Float32Array(32), NG = new Float32Array(32);
 
 function initGL(){
   if (document.documentElement.classList.contains('gl')) return;
@@ -963,7 +983,7 @@ function initGL(){
   };
   const pBg = prog(GL_FULL_VS, GL_BG_FS, ['uRes', 'uPar', 'uT', 'uHot']);
   const pCopy = prog(GL_FULL_VS, GL_COPY_FS, ['uRes', 'uBg']);
-  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uG', 'uJ', 'uS', 'uSig', 'uW', 'uM']);
+  const pLens = prog(GL_LENS_VS, GL_LENS_FS, ['uRes', 'uR', 'uP', 'uDpr', 'uBg', 'uW', 'uM', 'uNR[0]', 'uNJ[0]', 'uNQ[0]', 'uNG[0]', 'uNN', 'uK']);
   if (!pBg || !pCopy || !pLens) return;
 
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
@@ -1067,7 +1087,10 @@ function initGL(){
     gl.enable(gl.BLEND);
     gl.useProgram(pLens);
     gl.uniform2f(pLens.u.uRes, cv.width, cv.height); gl.uniform1f(pLens.u.uDpr, dpr); gl.uniform1i(pLens.u.uBg, 0);
+    gl.uniform1f(pLens.u.uK, MERGE * dpr);
     let k = Math.min(1, Math.max(0, (now - VF.t0) / 380)); k = k * k * (3 - 2 * k);
+    // 1) sichtbare Gläser sammeln und Physik rechnen
+    const items = [];
     for (const L of lenses){
       const a = !L.view ? 1 : L.view === VF.cur ? k : L.view === VF.prev ? 1 - k : 0;
       if (a < .02) continue;
@@ -1075,22 +1098,40 @@ function initGL(){
       if (r.width < 2 || r.height < 2) continue;
       const hw = r.width / 2, hh = r.height / 2, cx = r.left + hw, cy = r.top + hh;
       if (!RM) physics(L, hw, hh, cx, cy, dt);
-      const S = 1 + .07 * L.s, sig = L.big ? 60 : Math.min(hw, hh) + 10;
-      const rt = (now - L.rip) / 1000, amp = !WAVES || RM || rt > 2.5 ? 0 : .55 * Math.exp(-rt * 2.2);
-      gl.uniform4f(pLens.u.uR, cx * dpr, cy * dpr, hw * dpr, hh * dpr);
-      gl.uniform3f(pLens.u.uP, radius(L, r.width, r.height) * dpr, Math.max(9, Math.min(46, Math.min(hw, hh) * .62)) * dpr, a);
-      gl.uniform4f(pLens.u.uJ, L.ax * dpr, L.ay * dpr, L.dx * dpr, L.dy * dpr);
-      gl.uniform2f(pLens.u.uS, S, S);
-      gl.uniform1f(pLens.u.uSig, sig * dpr);
-      gl.uniform4f(pLens.u.uW, L.rx * dpr, L.ry * dpr, rt * 230 * dpr, amp);
-      gl.uniform1f(pLens.u.uM, (Math.hypot(L.dx, L.dy) + Math.max(hw, hh) * Math.abs(S - 1) + 4) * dpr);
+      const S = 1 + .07 * L.s;
       L.g = L.el.classList.contains('down') ? 1 : L.g * .94;   // Druck-Leuchten klingt weich aus
       let fx = cx, fy = cy;
       if (L.g > .01){
         const px = parseFloat(L.el.style.getPropertyValue('--px')), py = parseFloat(L.el.style.getPropertyValue('--py'));
         if (!isNaN(px) && !isNaN(py)){ fx = r.left + r.width * px / 100; fy = r.top + r.height * py / 100; }
       }
-      gl.uniform3f(pLens.u.uG, fx * dpr, fy * dpr, L.g);
+      items.push({ L, r, a, hw, hh, cx, cy, S, fx, fy, sig: L.big ? 60 : Math.min(hw, hh) + 10, rad: radius(L, r.width, r.height),
+                   bev: Math.max(9, Math.min(46, Math.min(hw, hh) * .62)),
+                   ext: Math.hypot(L.dx, L.dy) + Math.max(hw, hh) * Math.abs(S - 1), solo: L.el.classList.contains('ind') });
+    }
+    // 2) zeichnen, jedes Glas mit den Nachbarn, die nah genug zum Verschmelzen sind (Tab-Linse bleibt eigene Schicht)
+    for (const it of items){
+      const { L, a, hw, hh, cx, cy } = it;
+      let n = 0;
+      const put = o => {
+        NR.set([o.cx * dpr, o.cy * dpr, o.hw * dpr, o.hh * dpr], n * 4);
+        NJ.set([o.L.ax * dpr, o.L.ay * dpr, o.L.dx * dpr, o.L.dy * dpr], n * 4);
+        NQ.set([o.rad * dpr, o.S, o.sig * dpr, o.bev * dpr], n * 4);
+        NG.set([o.fx * dpr, o.fy * dpr, o.L.g, 0], n * 4); n++;
+      };
+      put(it);
+      if (!it.solo) for (const o of items){
+        if (o === it || o.solo || n >= 8) continue;
+        const gap = Math.max(Math.abs(o.cx - cx) - o.hw - hw, Math.abs(o.cy - cy) - o.hh - hh) - it.ext - o.ext;
+        if (gap < MERGE) put(o);
+      }
+      gl.uniform4fv(pLens.u['uNR[0]'], NR); gl.uniform4fv(pLens.u['uNJ[0]'], NJ); gl.uniform4fv(pLens.u['uNQ[0]'], NQ); gl.uniform4fv(pLens.u['uNG[0]'], NG);
+      gl.uniform1i(pLens.u.uNN, n);
+      const rt = (now - L.rip) / 1000, amp = !WAVES || RM || rt > 2.5 ? 0 : .55 * Math.exp(-rt * 2.2);
+      gl.uniform4f(pLens.u.uR, cx * dpr, cy * dpr, hw * dpr, hh * dpr);
+      gl.uniform3f(pLens.u.uP, it.rad * dpr, it.bev * dpr, a);
+      gl.uniform4f(pLens.u.uW, L.rx * dpr, L.ry * dpr, rt * 230 * dpr, amp);
+      gl.uniform1f(pLens.u.uM, (it.ext + 4 + (n > 1 ? MERGE : 0)) * dpr);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }
