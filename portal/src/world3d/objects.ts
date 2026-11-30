@@ -48,6 +48,8 @@ export const isDynamic = (k: Kind) => BLUEPRINT[k].dynamic;
 
 export class Things {
   readonly list: Thing[] = [];
+  /** Collider-Handle → Objekt (für die Physik-Hooks). */
+  readonly byCollider = new Map<number, Thing>();
 
   constructor(private scene: THREE.Scene, private world: RAPIER.World) {}
 
@@ -61,7 +63,10 @@ export class Things {
                              : RAPIER.RigidBodyDesc.kinematicPositionBased())
       .setTranslation(pos.x, pos.y, pos.z).setRotation(q);
     const body = this.world.createRigidBody(desc);
-    this.world.createCollider(bp.collider(), body);
+    // Dynamische Objekte melden ihre Kontakte an die Portal-Hooks (Wand hinter dem Portal abschalten).
+    const cd = bp.collider();
+    if (bp.dynamic) cd.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS);
+    const col = this.world.createCollider(cd, body);
 
     const mesh = new THREE.Mesh(bp.geo, bp.mat);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -72,6 +77,7 @@ export class Things {
     const t: Thing = { kind, dynamic: bp.dynamic, body, mesh };
     mesh.userData.thing = t;
     this.list.push(t);
+    this.byCollider.set(col.handle, t);
     return t;
   }
 
@@ -79,6 +85,7 @@ export class Things {
     const i = this.list.indexOf(t);
     if (i < 0) return;
     this.list.splice(i, 1);
+    for (let c = 0; c < t.body.numColliders(); c++) this.byCollider.delete(t.body.collider(c).handle);
     this.world.removeRigidBody(t.body);
     this.scene.remove(t.mesh); // Geometrie/Material sind geteilt, kein dispose
   }

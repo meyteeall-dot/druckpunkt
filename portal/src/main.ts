@@ -9,6 +9,7 @@ import { Things } from './world3d/objects';
 import { Tools } from './world3d/tools';
 import { Portal, fitPortal, surfaceAt } from './world3d/portal';
 import { PortalRenderer } from './world3d/portalRender';
+import { Teleporter } from './world3d/teleport';
 import { FixedLoop } from './core/loop';
 import { bindToolbar } from './ui/toolbar';
 import { toast } from './ui/toast';
@@ -17,11 +18,12 @@ const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const { renderer, scene } = createRenderer(canvas);
 const room = buildRoom(scene);
 const cam = new BirdCamera({ x: ROOM.w / 2, z: ROOM.d / 2 });
-const world = await createPhysics(room);
+const { world, surfacesOf } = await createPhysics(room);
 const things = new Things(scene, world);
 const portals = { blue: new Portal('blue', scene), orange: new Portal('orange', scene) };
 const portalRenderer = new PortalRenderer(renderer, scene, [portals.blue, portals.orange], room.snap);
 const tools = new Tools(cam, things, room.surfaces, portals);
+const teleporter = new Teleporter(things, [portals.blue, portals.orange], surfacesOf, (t) => tools.drop(t));
 const loop = new FixedLoop();
 bindInput(canvas, cam, tools);
 bindToolbar();
@@ -81,8 +83,10 @@ renderer.setAnimationLoop((now) => {
   last = now;
   loop.advance(dt, (h) => {
     tools.beforeStep(h);
+    teleporter.beforeStep();
     world.timestep = h;
-    world.step();
+    world.step(teleporter.events, teleporter.hooks);
+    teleporter.afterStep();
   });
   things.sync();
   cam.update(dt);
@@ -94,3 +98,6 @@ renderer.setAnimationLoop((now) => {
   room.update(cam.camera.position, dt);      // dann Ausblendung für die Hauptkamera wiederherstellen
   renderer.render(scene, cam.camera);
 });
+
+// Nur im Dev-Server: Zugriff für Konsole und automatische Tests.
+if (import.meta.env.DEV) Object.assign(window, { lab: { things, portals, world, cam } });

@@ -197,6 +197,13 @@ export class Tools {
     }
   }
 
+  /** Gehaltenes Objekt ist durch ein Portal gefallen: loslassen (die Feder zöge es sonst zurück). */
+  drop(t: Thing) {
+    if (this.held?.thing !== t) return;
+    t.body.setAngularDamping(0.05);
+    this.held = null;
+  }
+
   /** Mausrad während des Haltens: Höhe ändern. */
   wheel(dy: number): boolean {
     const h = this.held;

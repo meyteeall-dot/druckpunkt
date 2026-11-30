@@ -11,6 +11,8 @@ export interface Surface {
   portalable: boolean;
   /** Ziel-Opazität, wenn die Kamera hinter der Fläche steht; null = nie ausblenden. */
   fade: number | null;
+  /** Index in `hulls`, falls die Fläche zu einem Keil gehört (dessen Collider muss mit abgeschaltet werden). */
+  solid?: number;
   /** Normale und Mittelpunkt in Weltkoordinaten (Raum ist statisch). */
   n: THREE.Vector3;
   c: THREE.Vector3;
@@ -112,8 +114,10 @@ export function buildRoom(scene: THREE.Scene) {
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     scene.add(g);
+    const first = surfaces.length;
     surface(g, V(0, h / 2, 0), V(0, len, h), V(0, h, -len), w, Math.hypot(len, h));
     if (back) surface(g, V(0, h / 2, -len / 2), V(0, 0, -1), V(0, 1, 0), w, h);
+    surfaces.slice(first).forEach((s) => (s.solid = hulls.length));
     for (const sx of [-w / 2, w / 2]) {
       const geo = new THREE.BufferGeometry().setFromPoints([V(sx, 0, len / 2), V(sx, 0, -len / 2), V(sx, h, -len / 2)]);
       geo.computeVertexNormals();
