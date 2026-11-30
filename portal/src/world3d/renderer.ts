@@ -8,7 +8,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   // Neutral-Tonemapping hält Weiß weiß (ACES würde es gelblich/grau ziehen).
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Schatten nur einmal pro Bild berechnen, nicht für jede Portalansicht (main setzt needsUpdate).
+  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xdde2ea);

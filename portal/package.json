@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "node scripts/check-portal-math.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

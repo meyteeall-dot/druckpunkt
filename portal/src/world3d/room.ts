@@ -136,19 +136,33 @@ export function buildRoom(scene: THREE.Scene) {
   }
 
   const toCam = new THREE.Vector3();
-  /** Wände/Decke, hinter denen die Kamera steht, weich ausblenden. */
+  const target = (s: Surface, camPos: THREE.Vector3) =>
+    toCam.subVectors(camPos, s.c).dot(s.n) < 0 ? s.fade! : 1; // Kamera hinter der Fläche → ausblenden
+  const apply = (s: Surface, o: number) => {
+    const m = s.mesh.material;
+    m.opacity = o;
+    m.transparent = o < 0.99;
+    m.depthWrite = o > 0.5;
+    s.mesh.visible = o > 0.01;
+  };
+  const alpha = new Map<Surface, number>(); // geglättete Opazität für die Hauptkamera
+
+  /** Wände/Decke, hinter denen die Hauptkamera steht, weich ausblenden. */
   function update(camPos: THREE.Vector3, dt: number) {
     const k = 1 - Math.exp(-dt * 10);
     for (const s of surfaces) {
       if (s.fade === null) continue;
-      const behind = toCam.subVectors(camPos, s.c).dot(s.n) < 0;
-      const m = s.mesh.material;
-      m.opacity += ((behind ? s.fade : 1) - m.opacity) * k;
-      m.transparent = m.opacity < 0.99;
-      m.depthWrite = m.opacity > 0.5;
-      s.mesh.visible = m.opacity > 0.01;
+      const a = alpha.get(s) ?? 1;
+      const next = a + (target(s, camPos) - a) * k;
+      alpha.set(s, next);
+      apply(s, next);
     }
   }
 
-  return { surfaces, hulls, update };
+  /** Sofortige Ausblendung für eine andere Kamera (virtuelle Portalkamera); `update` stellt danach wieder her. */
+  function snap(camPos: THREE.Vector3) {
+    for (const s of surfaces) if (s.fade !== null) apply(s, target(s, camPos));
+  }
+
+  return { surfaces, hulls, update, snap };
 }

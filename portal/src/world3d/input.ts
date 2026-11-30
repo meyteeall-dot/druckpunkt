@@ -68,7 +68,7 @@ export function bindInput(el: HTMLElement, cam: BirdCamera, tools: Tools) {
     if (toolOwns) {
       if (e.pointerId === first.id) { tools.up(moved); toolOwns = false; }
     } else if (pts.size === 0 && !moved && e.type === 'pointerup') {
-      tools.tap(e.clientX, e.clientY, first.button);
+      tools.tap(e.clientX, e.clientY, first.button, e.pointerType === 'mouse');
     }
     // Wechsel 2 → 1 Finger: Referenz neu setzen, sonst springt die Kamera.
     prev = pts.size === 2 ? pair() : null;

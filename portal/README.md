@@ -9,11 +9,17 @@ npm run dev        # zeigt Local- und Network-Adresse; Network-Adresse am iPad/H
 npm run build      # Produktions-Build nach portal/dist
 ```
 
-## Steuerung (Stand Meilenstein 2)
-- Werkzeugleiste unten: **Greifen**, **Spawnen** (Objekt in der Leiste darüber wählen), **Löschen**
+## Steuerung (Stand Meilenstein 3)
+- Werkzeugleiste unten: **Blau**, **Orange**, **Greifen**, **Spawnen**, **Löschen**
+- Portale: mit Blau/Orange auf eine weiße Fläche tippen. Am PC zusätzlich: Linksklick (mit Greifen) = blau, Rechtsklick = orange
+- Deckenportal: bei aktivem Portalwerkzeug „Decke darüber“ wählen (oder Taste `C`) – der Tipp wird senkrecht an die Decke projiziert
+- Portal ziehen = verschieben (rastet an Kanten nach innen, weicht dem anderen Portal aus); Löschen + Tipp auf Portal = schließen
+- Doppeltipp auf ein Portal (mit Greifen) = Kamera fliegt davor und blickt hindurch; Doppeltipp/Verschieben/Esc = zurück
 - Greifen: Objekt ziehen = an Feder halten (hebt 1,5 m an), loslassen = werfen; Mausrad beim Halten = Höhe
 - Greifen auf Bauteil (Rampe/Schräge/Block): ziehen = verschieben, kurz tippen = 45° drehen
 - Doppeltipp auf Würfel/Kugel = Kamera folgt (Verschieben oder Esc beendet)
 - Oben rechts: Pause (Leertaste), Reset (`R`), isometrisch (`O`)
 - Kamera PC: Ziehen auf leerer Fläche = Orbit, Rechts-/Mittel-Drag = Orbit, Shift-Ziehen = Pan, Rad = Zoom
 - Kamera Touch: 1 Finger auf leerer Fläche = Orbit, 2 Finger = Pan + Pinch-Zoom + Drehen
+
+`npm run check` prüft Portal-Mathematik und Platzprüfung.
