@@ -23,7 +23,7 @@
     <button id="btn-reset" class="iconbtn glass" aria-label="Szene zurücksetzen">
       <svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4v4h4"/></svg>
     </button>
-    <button id="btn-iso" class="iconbtn glass" aria-label="Isometrische Ansicht" aria-pressed="false">
+    <button id="btn-view" class="iconbtn glass" aria-label="2,5D-Ansicht" aria-pressed="false">
       <svg viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>
     </button>
     <button id="btn-settings" class="iconbtn glass" aria-label="Einstellungen" aria-expanded="false" aria-controls="sheet">
@@ -44,10 +44,10 @@
   </div>
 
   <section>
-    <h3>Modus</h3>
-    <div class="seg" data-key="mode" role="group" aria-label="Modus">
-      <button data-v="3d" aria-pressed="true">3D</button>
+    <h3>Ansicht</h3>
+    <div class="seg" data-key="view" role="group" aria-label="Ansicht">
       <button data-v="2d">2D</button>
+      <button data-v="2.5d">2,5D</button>
     </div>
   </section>
 
@@ -62,7 +62,7 @@
   </section>
 
   <section>
-    <h3>Portale</h3>
+    <h3>Portal-Durchsicht (2,5D)</h3>
     <div class="row slider"><label for="rg-depth">Rekursion</label>
       <input type="range" id="rg-depth" data-key="depth" data-fmt="n" min="1" max="6" step="1"><output for="rg-depth"></output></div>
   </section>
@@ -91,10 +91,6 @@
     <button class="chip" data-kind="ramp">Rampe</button>
     <button class="chip" data-kind="slope">Schräge</button>
     <button class="chip" data-kind="block">Block</button>
-  </div>
-  <div class="chips glass" id="portal-chips" role="group" aria-label="Portalziel">
-    <button class="chip" data-ceiling="false">Fläche antippen</button>
-    <button class="chip" data-ceiling="true">Decke darüber</button>
   </div>
   <div class="tools glass">
     <button class="tool" data-tool="blue">

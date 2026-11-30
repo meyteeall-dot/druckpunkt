@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { Thing } from './objects';
 
 /** Debug-Overlay (Textzeilen) und Geschwindigkeitsvektoren als Pfeile. */
 export class Debug {
@@ -15,16 +14,15 @@ export class Debug {
     if (lines) this.el.textContent = lines.map(([k, v]) => `${k.padEnd(10)} ${v}`).join('\n');
   }
 
-  /** Pfeil je dynamischem Objekt: Richtung = Geschwindigkeit, Länge = 0,15 s Flugweg. */
-  vectors(things: Thing[] | null) {
+  /** Pfeil je bewegtem Objekt: Richtung = Geschwindigkeit, Länge = 0,15 s Flugweg. */
+  vectors(items: { pos: THREE.Vector3; vel: { x: number; y: number } }[] | null) {
     let n = 0;
-    for (const t of things ?? []) {
-      if (!t.dynamic) continue;
-      const v = t.body.linvel(), speed = Math.hypot(v.x, v.y, v.z);
+    for (const { pos, vel: v } of items ?? []) {
+      const speed = Math.hypot(v.x, v.y);
       if (speed < 0.05) continue;
       const a = this.arrows[n] ?? this.make();
-      a.position.copy(t.mesh.position);
-      a.setDirection(this.dir.set(v.x / speed, v.y / speed, v.z / speed));
+      a.position.copy(pos);
+      a.setDirection(this.dir.set(v.x / speed, v.y / speed, 0));
       a.setLength(Math.min(6, Math.max(0.3, speed * 0.15)), 0.22, 0.13);
       a.visible = true;
       n++;

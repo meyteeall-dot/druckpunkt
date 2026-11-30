@@ -26,7 +26,7 @@ export class PortalRenderer {
   private screen = new THREE.Vector2(1, 1);
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene,
-              private portals: [Portal, Portal], private snapFade: (camPos: THREE.Vector3) => void) {
+              private portals: [Portal, Portal]) {
     const mk = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }); // HDR wie der Bildschirm vor dem Tonemapping
     this.rt = { blue: mk(), orange: mk(), tmp: mk() };
     for (const c of [this.vPersp, this.vOrtho]) { c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; }
@@ -104,7 +104,6 @@ export class PortalRenderer {
       u.live.value = k === cams.length ? 0 : 1; // tiefste Ebene: Membran
       u.res.value.set(target.width, target.height);
 
-      this.snapFade(new THREE.Vector3().setFromMatrixPosition(cams[k - 1]));
       this.renderer.setRenderTarget(target);
       this.renderer.render(this.scene, v);
     }

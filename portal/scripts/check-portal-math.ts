@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { portalTransform, portalRotation, obliqueProjection, frame2d, angle2d } from '../src/core/portalMath.ts';
-import { fitPortal, PORTAL } from '../src/world3d/portal.ts';
+import { fit, HL, SEGS } from '../src/world/level.ts';
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
 const nearV = (a: THREE.Vector3, b: THREE.Vector3) => { near(a.x, b.x); near(a.y, b.y); near(a.z, b.z); };
@@ -40,25 +40,6 @@ for (const cam of [new THREE.PerspectiveCamera(40, 1.5, 0.1, 400), new THREE.Ort
   assert.ok(cut.z / cut.w < -1, 'Punkt vor der Ebene (Kameraseite) muss weggeschnitten werden');
 }
 
-// 6) Platzprüfung: Fläche 4 × 3 m (Wand, Normale +Z). Treffer am Rand → Ellipse nach innen geschoben.
-const wall = (w: number, h: number, portalable = true, z = 0) => {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h));
-  mesh.position.z = z; mesh.updateMatrixWorld();
-  return { mesh, w, h, portalable, fade: null, n: new THREE.Vector3(0, 0, 1), c: new THREE.Vector3(0, 0, z) } as any;
-};
-const s1 = wall(4, 3), none = { surface: null } as any, up = new THREE.Vector3(0, 1, 0);
-const f1 = fitPortal(s1, new THREE.Vector3(1.99, -1.49, 0), up, none, [s1])!;
-near(f1.u, 2 - PORTAL.hw); near(f1.v, -1.5 + PORTAL.hh); near(f1.roll, 0);
-// 7) Fläche kleiner als das Portal → kein Platz.
-assert.equal(fitPortal(wall(1, 1), new THREE.Vector3(), up, none, [wall(1, 1)]), null);
-// 8) Anderes Portal am selben Ort → wird beiseitegeschoben, keine Überlappung.
-const other = { surface: s1, u: 0, v: 0, roll: 0 } as any;
-const f2 = fitPortal(s1, new THREE.Vector3(0.1, 0, 0), up, other, [s1])!;
-assert.ok(Math.abs(f2.u) >= 2 * PORTAL.hw - 1e-6 || f2 === null, `zu nah: ${f2.u}`);
-// 9) Dunkles Feld derselben Ebene unter dem Portal → abgelehnt.
-const dark = wall(1, 1, false, 0.01);
-assert.equal(fitPortal(s1, new THREE.Vector3(0, 0, 0), up, none, [s1, dark]), null);
-
 // 10) 2D: Bodenportal (Normale +y) → Wandportal links (Normale +x). Fall nach unten kommt waagerecht nach rechts heraus.
 const A2 = frame2d(4, 0, 0, 1), B2 = frame2d(-14, 5, 1, 0), M2 = portalTransform(A2, B2);
 nearV(new THREE.Vector3(0, -6, 0).applyQuaternion(portalRotation(M2)), new THREE.Vector3(6, 0, 0));
@@ -67,4 +48,14 @@ const p2 = new THREE.Vector3(4.3, -0.2, 0).applyMatrix4(M2);
 near(p2.z, 0); // bleibt in der Bildebene
 near(angle2d(M2), Math.PI / 2); // reine Drehung um +90° (unten → rechts), keine Spiegelung
 assert.ok(new THREE.Matrix4().extractRotation(M2).determinant() > 0);
-console.log('portalMath (3D + 2D) + Platzprüfung: alle Prüfungen bestanden');
+
+// 11) 2D-Platzprüfung: am Segmentrand nach innen schieben, dem anderen Portal ausweichen, Dunkles ablehnen.
+const floor = SEGS[3]; // Boden x ∈ [2, 7], 5 m lang
+const none = { seg: null, s: 0 };
+near(fit(floor, 0.1, none)!, HL);
+near(fit(floor, 9, none)!, floor.len - HL);
+near(fit(floor, 2.0, { seg: floor, s: 1.5 })!, 1.5 + 2 * HL);          // weicht nach rechts aus
+assert.equal(fit(floor, 2.6, { seg: floor, s: 2.5 }), null);            // Portal in der Mitte: daneben kein Platz
+assert.equal(fit(SEGS[2], 2, none), null);                              // dunkler Abschnitt
+assert.equal(fit({ ...floor, len: 1.5 }, 0.7, none), null);              // zu kurz
+console.log('portalMath (3D-Rahmen + 2D) + 2D-Platzprüfung: alle Prüfungen bestanden');
