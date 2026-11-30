@@ -41,3 +41,19 @@ export function obliqueProjection(proj: THREE.Matrix4, plane: THREE.Vector4) {
   e[14] = c.w - e[15];
   return proj;
 }
+
+/**
+ * Portal-Rahmen für den 2D-Modus (Bildebene = Welt-XY): Z = Normale, Y = Welt-Z, X = Y × Z (Tangente).
+ * Damit ist das Ry(π) aus `portalTransform` eine Drehung um die Bildschirmachse – also eine echte
+ * 2D-Drehung ohne Spiegelung, und 2D nutzt dieselbe Transformation wie 3D.
+ */
+export function frame2d(cx: number, cy: number, nx: number, ny: number, out = new THREE.Matrix4()) {
+  return out.makeBasis(new THREE.Vector3(-ny, nx, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(nx, ny, 0))
+    .setPosition(cx, cy, 0);
+}
+
+/** Drehwinkel (um Welt-Z) einer 2D-Portal-Transformation. */
+export function angle2d(m: THREE.Matrix4) {
+  const q = portalRotation(m);
+  return 2 * Math.atan2(q.z, q.w);
+}

@@ -61,7 +61,8 @@ function applyPhysics() {
   loop.timeScale = state.timeScale;
 }
 bindSheet((key) => {
-  if (key === 'quality') quality.set(state.quality);
+  if (key === 'mode') void setMode(state.mode);
+  else if (key === 'quality') quality.set(state.quality);
   else if (key === 'depth') applyQuality();
   else applyPhysics();
 });
@@ -84,12 +85,16 @@ populate();
 // ---- Kopfleiste: Pause, Reset, isometrisch ----
 const pauseBtn = document.getElementById('btn-pause')!;
 const isoBtn = document.getElementById('btn-iso')!;
-const togglePause = () => {
-  loop.paused = !loop.paused;
-  pauseBtn.setAttribute('aria-pressed', String(loop.paused));
-  pauseBtn.setAttribute('aria-label', loop.paused ? 'Fortsetzen' : 'Pause');
+/** Pause/Reset wirken auf den gerade aktiven Modus. */
+const activeLoop = () => (state.mode === '2d' && mode2d ? mode2d.loop : loop);
+const showPause = () => {
+  const paused = activeLoop().paused;
+  pauseBtn.setAttribute('aria-pressed', String(paused));
+  pauseBtn.setAttribute('aria-label', paused ? 'Fortsetzen' : 'Pause');
 };
+const togglePause = () => { activeLoop().paused = !activeLoop().paused; showPause(); };
 const reset = () => {
+  if (state.mode === '2d' && mode2d) { mode2d.reset(); toast('Szene zurückgesetzt'); return; }
   cam.follow(null); cam.unpeek(); things.clear();
   portals.blue.remove(); portals.orange.remove();
   populate(); toast('Szene zurückgesetzt');
@@ -102,7 +107,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat || e.target instanceof HTMLInputElement) return;
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
   else if (e.key === 'r' || e.key === 'R') reset();
-  else if (e.key === 'o' || e.key === 'O') toggleIso();
+  else if ((e.key === 'o' || e.key === 'O') && state.mode === '3d') toggleIso();
   else if (e.key === 'Escape') { cam.follow(null); cam.unpeek(); }
 });
 
@@ -117,7 +122,7 @@ quality.set(state.quality);
 
 let last = performance.now();
 let fps = 60; // geglättet, nur für das Overlay
-renderer.setAnimationLoop((now) => {
+function frame3d(now: number) {
   const dt = Math.min((now - last) / 1000, 0.1); // nach Tab-Wechsel keine Riesensprünge
   last = now;
   loop.advance(dt, (h) => {
@@ -152,7 +157,39 @@ renderer.setAnimationLoop((now) => {
     ['Objekte', `${things.list.length} / ${MAX_THINGS}`],
     ['Zeit', loop.paused ? 'Pause' : `${state.timeScale.toLocaleString('de-DE', { minimumFractionDigits: 2 })}×`],
   ] : null);
-});
+}
+renderer.setAnimationLoop(frame3d);
+
+// ---- 2D-Modus: erst beim ersten Umschalten laden (eigene Rapier2D-Instanz, eigenes Canvas) ----
+let mode2d: Awaited<ReturnType<typeof import('./world2d/mode2d').createMode2D>> | null = null;
+let fps2d = 60;
+async function setMode(m: '3d' | '2d') {
+  document.body.dataset.mode = m;
+  if (m === '2d') {
+    if (!mode2d) {
+      toast('2D-Modus wird geladen …');
+      const { createMode2D } = await import('./world2d/mode2d');
+      mode2d = await createMode2D((dt, objects, paused) => {
+        fps2d += (1 / Math.max(dt, 1e-3) - fps2d) * 0.05;
+        debug.text(state.hud ? [['FPS', fps2d.toFixed(0)], ['Modus', '2D'], ['Objekte', `${objects} / ${MAX_THINGS}`],
+          ['Zeit', paused ? 'Pause' : `${state.timeScale.toLocaleString('de-DE', { minimumFractionDigits: 2 })}×`]] : null);
+      });
+    }
+    if (state.mode !== '2d') return; // während des Ladens zurückgeschaltet
+    renderer.setAnimationLoop(null);
+    canvas.hidden = true;
+    debug.vectors(null);
+    mode2d.start();
+  } else {
+    mode2d?.stop();
+    canvas.hidden = false;
+    last = performance.now();
+    resize();
+    renderer.setAnimationLoop(frame3d);
+  }
+  showPause();
+}
+
 
 // Nur im Dev-Server: Zugriff für Konsole und automatische Tests.
 if (import.meta.env.DEV) Object.assign(window, { lab: { things, portals, world, cam, loop } });

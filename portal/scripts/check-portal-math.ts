@@ -1,7 +1,7 @@
 // Selbsttest der Portal-Mathematik: `npm run check`
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { portalTransform, portalRotation, obliqueProjection } from '../src/core/portalMath.ts';
+import { portalTransform, portalRotation, obliqueProjection, frame2d, angle2d } from '../src/core/portalMath.ts';
 import { fitPortal, PORTAL } from '../src/world3d/portal.ts';
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
@@ -58,4 +58,13 @@ assert.ok(Math.abs(f2.u) >= 2 * PORTAL.hw - 1e-6 || f2 === null, `zu nah: ${f2.u
 // 9) Dunkles Feld derselben Ebene unter dem Portal → abgelehnt.
 const dark = wall(1, 1, false, 0.01);
 assert.equal(fitPortal(s1, new THREE.Vector3(0, 0, 0), up, none, [s1, dark]), null);
-console.log('portalMath + Platzprüfung: alle Prüfungen bestanden');
+
+// 10) 2D: Bodenportal (Normale +y) → Wandportal links (Normale +x). Fall nach unten kommt waagerecht nach rechts heraus.
+const A2 = frame2d(4, 0, 0, 1), B2 = frame2d(-14, 5, 1, 0), M2 = portalTransform(A2, B2);
+nearV(new THREE.Vector3(0, -6, 0).applyQuaternion(portalRotation(M2)), new THREE.Vector3(6, 0, 0));
+nearV(new THREE.Vector3(4, 0.5, 0).applyMatrix4(M2), new THREE.Vector3(-14.5, 5, 0)); // 0,5 vor A → 0,5 hinter B
+const p2 = new THREE.Vector3(4.3, -0.2, 0).applyMatrix4(M2);
+near(p2.z, 0); // bleibt in der Bildebene
+near(angle2d(M2), Math.PI / 2); // reine Drehung um +90° (unten → rechts), keine Spiegelung
+assert.ok(new THREE.Matrix4().extractRotation(M2).determinant() > 0);
+console.log('portalMath (3D + 2D) + Platzprüfung: alle Prüfungen bestanden');

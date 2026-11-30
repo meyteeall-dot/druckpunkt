@@ -8,6 +8,7 @@ export const state = {
   spawnKind: 'cube' as Kind,
   /** Portal-Tipp senkrecht nach oben an die Decke projizieren (die Decke ist von oben ausgeblendet). */
   ceiling: false,
+  mode: '3d' as '3d' | '2d',
   // ---- Physik ----
   gravityOn: true,
   gravity: 9.81,     // m/s²
