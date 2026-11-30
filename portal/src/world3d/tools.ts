@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { state } from '../core/state';
+import { gravityNow, state } from '../core/state';
 import { toast } from '../ui/toast';
 import type { BirdCamera } from './camera';
-import { GRAVITY } from './physics';
 import { isDynamic, MAX_THINGS, type Thing, type Things } from './objects';
 import type { Surface } from './room';
 import { fitPortal, type Portal, type PortalColor } from './portal';
@@ -285,7 +284,7 @@ export class Tools {
     const w = SPRING_W, m = b.mass();
     const a = h.target.clone().sub(anchor).multiplyScalar(w * w)
       .sub(new THREE.Vector3(v.x, v.y, v.z).multiplyScalar(2 * w));
-    a.y += GRAVITY; // Schwerkraft ausgleichen, sonst hängt das Objekt durch
+    a.y += gravityNow(); // Schwerkraft ausgleichen, sonst hängt das Objekt durch
     b.applyImpulseAtPoint({ x: a.x * m * dt, y: a.y * m * dt, z: a.z * m * dt }, anchor, true);
   }
 }

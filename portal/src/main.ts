@@ -5,7 +5,7 @@ import { buildRoom, ROOM } from './world3d/room';
 import { BirdCamera } from './world3d/camera';
 import { bindInput } from './world3d/input';
 import { createPhysics } from './world3d/physics';
-import { Things } from './world3d/objects';
+import { Things, MAX_THINGS } from './world3d/objects';
 import { Tools } from './world3d/tools';
 import { Portal, fitPortal, surfaceAt } from './world3d/portal';
 import { PortalRenderer } from './world3d/portalRender';
@@ -13,10 +13,14 @@ import { Teleporter } from './world3d/teleport';
 import { Trajectory } from './world3d/trajectory';
 import { FixedLoop } from './core/loop';
 import { bindToolbar } from './ui/toolbar';
+import { bindSheet } from './ui/sheet';
+import { QualityControl, LEVELS } from './world3d/quality';
+import { Debug } from './world3d/debug';
+import { gravityNow, state } from './core/state';
 import { toast } from './ui/toast';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
-const { renderer, scene } = createRenderer(canvas);
+const { renderer, scene, sun } = createRenderer(canvas);
 const room = buildRoom(scene);
 const cam = new BirdCamera({ x: ROOM.w / 2, z: ROOM.d / 2 });
 const { world, surfacesOf } = await createPhysics(room);
@@ -27,8 +31,40 @@ const tools = new Tools(cam, things, room.surfaces, portals);
 const teleporter = new Teleporter(things, [portals.blue, portals.orange], surfacesOf, world, scene, (t) => tools.drop(t));
 const trajectory = new Trajectory(scene, world, [portals.blue, portals.orange]);
 const loop = new FixedLoop();
+const debug = new Debug(scene);
 bindInput(canvas, cam, tools);
 bindToolbar();
+
+// ---- Qualitätsstufen ----
+const qualityNote = document.getElementById('quality-note')!;
+const quality = new QualityControl(applyQuality);
+function applyQuality() {
+  const q = LEVELS[quality.level];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio));
+  portalRenderer.scale = q.rtScale;
+  portalRenderer.depth = Math.min(state.depth, q.maxDepth);
+  sun.castShadow = q.shadows; // ändert die Lichtzahl → three.js kompiliert Shader selbst neu
+  if (sun.shadow.mapSize.x !== q.shadowSize) {
+    sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
+  const capped = state.depth > q.maxDepth ? ` · Rekursion auf ${q.maxDepth} begrenzt` : '';
+  qualityNote.textContent = (state.quality === 'auto' ? `Automatisch: ${q.label}` : `Aktiv: ${q.label}`) + capped;
+  if (canvas.width) resize();
+}
+
+// ---- Einstellungs-Sheet → Physik/Grafik ----
+function applyPhysics() {
+  world.gravity = { x: 0, y: -gravityNow(), z: 0 };
+  things.list.forEach((t) => t.body.wakeUp()); // schlafende Körper bemerken die neue Schwerkraft sonst nicht
+  loop.timeScale = state.timeScale;
+}
+bindSheet((key) => {
+  if (key === 'quality') quality.set(state.quality);
+  else if (key === 'depth') applyQuality();
+  else applyPhysics();
+});
 
 /** Startaufstellung: Portalpaar Boden/Wand und ein paar Objekte, damit die Szene nicht leer beginnt. */
 function populate() {
@@ -77,9 +113,10 @@ function resize() {
   portalRenderer.resize();
 }
 addEventListener('resize', resize);
-resize();
+quality.set(state.quality);
 
 let last = performance.now();
+let fps = 60; // geglättet, nur für das Overlay
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1); // nach Tab-Wechsel keine Riesensprünge
   last = now;
@@ -94,14 +131,27 @@ renderer.setAnimationLoop((now) => {
   teleporter.syncClones();
   const thrown = tools.heldThrow();
   if (thrown) trajectory.show(thrown.pos, thrown.vel, thrown.body); else trajectory.hide();
+  const lowered = quality.tick(dt, state.quality === 'auto');
+  if (lowered) toast(`Grafik automatisch auf ${LEVELS[lowered].label} gesenkt`);
   cam.update(dt);
   const time = now / 1000;
   portals.blue.update(dt, time);
   portals.orange.update(dt, time);
+  debug.vectors(state.vectors ? things.list : null);
   renderer.shadowMap.needsUpdate = true;     // einmal pro Bild, gilt für alle Ansichten
   portalRenderer.render(cam.camera);         // Durchsichten zuerst (setzt die Wandausblendung je Ansicht)
   room.update(cam.camera.position, dt);      // dann Ausblendung für die Hauptkamera wiederherstellen
   renderer.render(scene, cam.camera);
+
+  fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
+  debug.text(state.hud ? [
+    ['FPS', fps.toFixed(0)],
+    ['Qualität', LEVELS[quality.level].label + (state.quality === 'auto' ? ' (Auto)' : '')],
+    ['Portale', `${portalRenderer.stats.renders} Renderings/Bild`],
+    ['Rekursion', `${portalRenderer.stats.deepest} von ${portalRenderer.depth}`],
+    ['Objekte', `${things.list.length} / ${MAX_THINGS}`],
+    ['Zeit', loop.paused ? 'Pause' : `${state.timeScale.toLocaleString('de-DE', { minimumFractionDigits: 2 })}×`],
+  ] : null);
 });
 
 // Nur im Dev-Server: Zugriff für Konsole und automatische Tests.

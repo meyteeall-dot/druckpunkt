@@ -15,6 +15,8 @@ import { PORTAL, type Portal } from './portal';
 export class PortalRenderer {
   depth = 3;
   scale = 1; // Auflösungsfaktor der Portaltexturen (Qualitätsstufe)
+  /** Zähler für das Debug-Overlay: Portal-Renderings und tiefste Ebene im letzten Bild. */
+  readonly stats = { renders: 0, deepest: 0 };
 
   private rt: Record<'blue' | 'orange' | 'tmp', THREE.WebGLRenderTarget>;
   private vPersp = new THREE.PerspectiveCamera();
@@ -40,6 +42,7 @@ export class PortalRenderer {
   render(cam: THREE.Camera) {
     const [a, b] = this.portals;
     const live = a.placed && b.placed;
+    this.stats.renders = this.stats.deepest = 0;
     for (const p of this.portals) {
       const u = p.disc.material.uniforms;
       u.live.value = live ? 1 : 0;
@@ -80,6 +83,8 @@ export class PortalRenderer {
       if (!this.sees(p, m, cam.projectionMatrix)) break;
     }
 
+    this.stats.deepest = Math.max(this.stats.deepest, cams.length);
+    this.stats.renders += cams.length;
     const v = (cam as THREE.OrthographicCamera).isOrthographicCamera ? this.vOrtho : this.vPersp;
     const u = p.disc.material.uniforms;
     const plane = new THREE.Plane();

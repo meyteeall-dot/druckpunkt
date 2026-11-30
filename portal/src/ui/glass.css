@@ -25,8 +25,13 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 
-.glass{border:1px solid var(--line);background:var(--glass);
+.glass{position:relative;border:1px solid var(--line);background:var(--glass);
   -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--glass-shadow)}
+/* Liquid-Glass-Glanz: weiche Lichtkante oben, leichte Spiegelung schräg darunter. */
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 38%),
+             linear-gradient(115deg,transparent 55%,rgba(255,255,255,.18) 62%,transparent 70%);
+  mix-blend-mode:soft-light}
 
 .top{position:fixed;left:0;right:0;top:0;z-index:5;pointer-events:none;
   display:flex;align-items:center;justify-content:space-between;gap:12px;
@@ -49,7 +54,12 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 #btn-pause[aria-pressed="true"] .i-play{display:inline}
 
 /* ---------- Werkzeugleiste ---------- */
-.dock{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:5}
+.dock{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:5;
+  transition:opacity .25s,transform .45s var(--spring)}
+@media (max-width:759px){
+  /* Sheet von unten: Werkzeugleiste darunter ausblenden, sonst scheint sie durchs Glas. */
+  body.sheet-open .dock{opacity:0;transform:translate(-50%,24px);pointer-events:none}
+}
 .tools{display:flex;gap:4px;padding:6px;border-radius:26px}
 .tool{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:68px;padding:9px 8px 7px;border-radius:20px;
   color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.02em;
@@ -76,7 +86,68 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 
 @media (max-width:430px){
   .brand{padding:0 12px}
-  .word{font-size:11.5px;letter-spacing:.1em}
+  .word{font-size:10.5px;letter-spacing:.08em}
+  .actions{gap:6px}
+  .iconbtn{width:38px;height:38px;border-radius:13px}
   .tool{min-width:56px;padding-inline:4px}
 }
-@media (prefers-reduced-motion:reduce){ .brand .dot{animation:none} }
+@media (max-width:370px){ .brand{display:none} .top{justify-content:flex-end} }
+
+/* ---------- Einstellungs-Sheet ---------- */
+.sheet{position:fixed;z-index:8;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overscroll-behavior:contain;
+  left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-height:min(78dvh,640px);
+  padding:8px 18px 18px;border-radius:30px;
+  background:linear-gradient(160deg,rgba(255,255,255,.82),rgba(255,255,255,.58));
+  transform:translateY(calc(100% + 24px));opacity:.6;
+  transition:transform .55s cubic-bezier(.2,1.15,.3,1),opacity .3s}
+.sheet.open{transform:none;opacity:1}
+.grabber{align-self:center;width:38px;height:5px;border-radius:3px;background:rgba(27,32,48,.18);margin:2px 0 4px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-8px;z-index:1;
+  margin:0 -18px;padding:8px 18px 6px;background:linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,.75));
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.sheet h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+.sheet h3{margin:12px 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.sheet section{padding:2px 0 6px;border-top:1px solid rgba(27,32,48,.07)}
+.sheet .iconbtn{width:34px;height:34px;border-radius:50%;background:rgba(27,32,48,.06)}
+.note{margin:8px 2px 0;font-size:12.5px;color:var(--muted);min-height:1em}
+@media (min-width:760px){
+  /* Breite Bildschirme: schwebendes Panel rechts statt Sheet von unten. */
+  .sheet{left:auto;right:calc(env(safe-area-inset-right) + 14px);top:calc(env(safe-area-inset-top) + 66px);bottom:auto;
+    width:340px;max-height:calc(100dvh - 170px);transform:translateX(calc(100% + 30px))}
+  .grabber{display:none}
+}
+
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:15px}
+.row.slider{display:grid;grid-template-columns:80px minmax(0,1fr) 78px}
+.row output{font-size:13.5px;font-variant-numeric:tabular-nums;text-align:right;color:var(--muted);white-space:nowrap}
+
+/* Schalter (Druckpunkt-Switch, hell) */
+.sw{flex:none;display:inline-flex}
+.track{position:relative;width:51px;height:31px;border-radius:999px;background:rgba(27,32,48,.12);transition:background .3s}
+.thumb{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;
+  box-shadow:0 3px 8px rgba(20,30,60,.25),0 0 0 .5px rgba(20,30,60,.06);transition:transform .45s var(--spring)}
+.sw[aria-checked="true"] .track{background:var(--ink)}
+.sw[aria-checked="true"] .thumb{transform:translateX(20px)}
+
+/* Segmente */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:3px;border-radius:13px;background:rgba(27,32,48,.07)}
+.seg button{padding:8px 4px;border-radius:10px;font-size:13.5px;font-weight:600;color:var(--muted);transition:background .25s,color .25s,box-shadow .25s}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 2px 8px -2px rgba(20,30,60,.25)}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Regler */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;
+  background:linear-gradient(var(--ink),var(--ink)) 0/var(--fill,50%) 100% no-repeat,rgba(27,32,48,.12)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:rgba(27,32,48,.12)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:#fff;
+  box-shadow:0 3px 8px rgba(20,30,60,.28),0 0 0 .5px rgba(20,30,60,.08)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(20,30,60,.28)}
+input[type=range]:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+
+/* ---------- Debug-Overlay ---------- */
+.hud{position:fixed;z-index:4;left:calc(env(safe-area-inset-left) + 14px);top:calc(env(safe-area-inset-top) + 64px);
+  padding:10px 14px;border-radius:16px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;color:var(--ink)}
+
+@media (prefers-reduced-motion:reduce){ .brand .dot{animation:none} .sheet{transition:opacity .2s} }

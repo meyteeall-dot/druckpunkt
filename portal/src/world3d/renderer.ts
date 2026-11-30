@@ -32,5 +32,5 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   sun.shadow.radius = 4;
   scene.add(sun, new THREE.HemisphereLight(0xffffff, 0xb9c1cf, 0.35));
 
-  return { renderer, scene };
+  return { renderer, scene, sun };
 }
