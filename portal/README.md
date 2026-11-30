@@ -27,3 +27,12 @@ npm run check      # Selbsttest: Portal-Mathematik und Platzprüfung
 - `src/world` – Level (Segmente, Collider, Platzprüfung), Simulation (Teleport, Klone, Werkzeuge, Flugbahn), Kamera, Eingabe
 - `src/render` – Renderer, Portal-Shader, rekursiver Durchblick-Renderer (2,5D), Qualitätsstufen, Debug
 - `src/ui` – Liquid-Glass-Oberfläche (Werkzeugleiste, Einstellungs-Sheet, Hinweise)
+
+## Installieren & offline
+- Als App installierbar (Manifest + Service Worker): iPad/iPhone → Teilen → „Zum Home-Bildschirm“, Android/Chrome → „App installieren“
+- Startet im Vollbild; nach dem ersten Besuch läuft alles offline (nur die Schrift der Wortmarke fällt dann auf eine Systemschrift zurück)
+- Der Service Worker wird beim Build mit der exakten Dateiliste erzeugt (`vite.config.ts`), alte Versionen räumt er selbst ab
+
+## Veröffentlichung (GitHub Pages)
+`.github/workflows/pages.yml` baut bei jedem Push auf `main` und veröffentlicht Druckpunkt unter `/` und das Portal-Labor unter `/portal/`.
+Einmalig: Repository → Settings → Pages → Source „GitHub Actions“. Für private Repositories setzt GitHub Pages einen bezahlten Plan voraus.

@@ -12,6 +12,17 @@ import { bindSheet } from './ui/sheet';
 import { toast } from './ui/toast';
 import { state } from './core/state';
 
+// ---- Start: Ladebildschirm, Fehler vor dem ersten Bild verständlich anzeigen ----
+const splash = document.getElementById('splash')!;
+let ready = false;
+const fail = () => {
+  if (ready) return;
+  document.getElementById('splash-text')!.textContent =
+    'Start fehlgeschlagen. Das Portal-Labor braucht WebGL und WebAssembly – bitte einen aktuellen Browser verwenden.';
+};
+addEventListener('error', fail);
+addEventListener('unhandledrejection', fail);
+
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const { renderer, scene, sun } = createRenderer(canvas);
 drawLevel(scene);
@@ -100,6 +111,8 @@ renderer.setAnimationLoop((now) => {
   if (persp) portalRenderer.render(cam.camera);        // Durchsicht nur in 2,5D (frontal sind die Ellipsen nur Striche)
   renderer.render(scene, cam.camera);
 
+  if (!ready) { ready = true; splash.classList.add('done'); hintLandscape(); }
+
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   debug.text(state.hud ? [
     ['FPS', fps.toFixed(0)],
@@ -111,6 +124,14 @@ renderer.setAnimationLoop((now) => {
     ['Zeit', sim.loop.paused ? 'Pause' : `${state.timeScale.toLocaleString('de-DE', { minimumFractionDigits: 2 })}×`],
   ] : null);
 });
+
+/** Handy im Hochformat: der Raum ist breit, quer ist er deutlich größer. */
+function hintLandscape() {
+  if (matchMedia('(orientation: portrait) and (pointer: coarse)').matches) toast('Tipp: Im Querformat ist der Raum größer', 3500);
+}
+
+// Offline-Fähigkeit (PWA): nur im Build – der Dev-Server soll nie aus dem Cache kommen.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 // Nur im Dev-Server: Zugriff für Konsole und automatische Tests.
 if (import.meta.env.DEV) Object.assign(window, { lab: { sim, cam } });

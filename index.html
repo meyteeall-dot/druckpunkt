@@ -66,6 +66,7 @@ body.glow .aura.hot{opacity:1}
 .app{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;
   padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 12px)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.acts{display:flex;gap:10px}
 .brand{display:flex;align-items:center;gap:10px}
 .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);
   box-shadow:0 0 10px var(--accent),0 0 22px rgba(255,138,61,.6);animation:breathe 3.2s ease-in-out infinite}
@@ -237,9 +238,14 @@ body.glow .aura.hot{opacity:1}
 <div class="app">
   <header class="top">
     <div class="brand"><span class="dot"></span><span class="word">Druck<i>·</i>punkt</span></div>
-    <button id="snd" class="iconbtn" aria-label="Ton ausschalten">
-      <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
-    </button>
+    <div class="acts">
+      <a class="iconbtn" href="portal/" aria-label="Portal-Labor öffnen" title="Portal-Labor">
+        <svg viewBox="0 0 24 24"><ellipse cx="8" cy="12" rx="3.2" ry="7"/><ellipse cx="16" cy="12" rx="3.2" ry="7"/></svg>
+      </a>
+      <button id="snd" class="iconbtn" aria-label="Ton ausschalten">
+        <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+      </button>
+    </div>
   </header>
 
   <div class="readout" id="ro" aria-live="polite">

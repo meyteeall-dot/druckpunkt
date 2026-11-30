@@ -150,4 +150,14 @@ input[type=range]:focus-visible{outline:2px solid var(--ink);outline-offset:2px;
 .hud{position:fixed;z-index:4;left:calc(env(safe-area-inset-left) + 14px);top:calc(env(safe-area-inset-top) + 64px);
   padding:10px 14px;border-radius:16px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;color:var(--ink)}
 
-@media (prefers-reduced-motion:reduce){ .brand .dot{animation:none} .sheet{transition:opacity .2s} }
+/* ---------- Ladebildschirm ---------- */
+.splash{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:var(--bg);transition:opacity .5s}
+.splash.done{opacity:0;pointer-events:none}
+.splash-card{display:flex;align-items:center;gap:14px;padding:16px 22px;border-radius:22px;font-size:15px;font-weight:600}
+.splash-rings{display:flex;gap:6px}
+.splash-rings i{width:12px;height:22px;border-radius:50%;border:3px solid var(--portal-blue);animation:pulse 1.2s ease-in-out infinite}
+.splash-rings i+i{border-color:var(--portal-orange);animation-delay:.6s}
+@keyframes pulse{50%{transform:scaleY(.55);opacity:.5}}
+.splash-text{max-width:30ch;line-height:1.4}
+
+@media (prefers-reduced-motion:reduce){ .brand .dot,.splash-rings i{animation:none} .sheet{transition:opacity .2s} }

@@ -4,15 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#dde2ea">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Portale">
+<meta name="description" content="Physikbasierter Portal-Simulator in 2D und 2,5D">
 <title>Portal-Labor</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&display=swap" rel="stylesheet">
 </head>
 <body>
 <canvas id="scene"></canvas>
+
+<!-- Ladebildschirm: sichtbar, bis Physik und erstes Bild bereit sind (main.ts entfernt ihn). -->
+<div class="splash" id="splash" role="status">
+  <div class="splash-card glass">
+    <span class="splash-rings" aria-hidden="true"><i></i><i></i></span>
+    <span class="splash-text" id="splash-text">Portal-Labor lädt …</span>
+  </div>
+</div>
 
 <header class="top">
   <div class="brand glass"><span class="dot"></span><span class="word">Portal<i>·</i>Labor</span></div>
