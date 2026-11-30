@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { portalRotation, portalTransform } from '../core/portalMath';
 import { RAPIER } from './physics';
 import { PORTAL, type Portal } from './portal';
-import type { Thing, Things } from './objects';
+import { colliderFor, radiusOf, type Thing, type Things } from './objects';
 import type { Surface } from './room';
 
 const MAX_SPEED = 30;   // Endgeschwindigkeit (m/s) – sonst wird der Endlosfall unendlich schnell
@@ -15,6 +15,8 @@ const DEPTH = 2;        // so weit hinter der Ebene (m) bleibt die Wand abgescha
  *    hinter der Ebene), kollidiert es nicht mit der Fläche hinter der Öffnung – es kann eintauchen.
  * 2. Nach jedem Schritt: Hat das Zentrum die Portalebene von vorn nach hinten gekreuzt, werden Position,
  *    Rotation, lineare und Winkelgeschwindigkeit mit der Portal-Transformation umgerechnet.
+ * 3. Ragt ein Objekt durch eine Portalebene, bekommt es auf der Gegenseite einen Zwilling:
+ *    Klon-Mesh (sichtbar) + kinematischer Geister-Körper (andere Objekte stoßen dort an).
  */
 export class Teleporter {
   /** Letzter vorzeichenbehafteter Abstand des Zentrums zu jeder Portalebene (Index wie `portals`). */
@@ -22,9 +24,11 @@ export class Teleporter {
   /** Vor jedem Schritt berechnet: Collider eines Objekts → Flächen, deren Kollision gerade aus ist. */
   private open = new Map<number, Surface[]>();
   private v = new THREE.Vector3();
+  private twins = new Map<Thing, { body: RAPIER.RigidBody; mesh: THREE.Mesh; from: Portal }>();
 
   constructor(private things: Things, private portals: [Portal, Portal],
-              private surfacesOf: Map<number, Surface[]>, private onTeleport: (t: Thing) => void) {}
+              private surfacesOf: Map<number, Surface[]>, private world: RAPIER.World,
+              private scene: THREE.Scene, private onTeleport: (t: Thing) => void) {}
 
   /** Lokale Koordinaten eines Punkts im Portalsystem (z = Abstand vor der Öffnung). */
   private local(p: Portal, pos: THREE.Vector3) {
@@ -44,12 +48,85 @@ export class Teleporter {
   /** Vor jedem world.step(): welche Objekte stecken gerade in welchem Portal-Tunnel? */
   beforeStep() {
     this.open.clear();
-    const placed = this.portals.filter((p) => p.placed);
-    if (placed.length < 2) return;
-    for (const [handle, t] of this.things.byCollider) {
+    const live = this.portals.every((p) => p.placed);
+    if (live) {
+      for (const [handle, t] of this.things.byCollider) {
+        if (!t.dynamic) continue;
+        const surfs = this.portals.filter((p) => this.inTunnel(t, p)).map((p) => p.surface!);
+        if (surfs.length) this.open.set(handle, surfs);
+      }
+    }
+    this.updateTwins(live);
+  }
+
+  /** Welches Portal durchragt ein Objekt gerade (Umkugel schneidet die Ebene, Zentrum in der Öffnung)? */
+  private crossing(t: Thing): Portal | null {
+    const tr = t.body.translation(), r = radiusOf(t.kind);
+    for (const p of this.portals) {
+      const l = this.local(p, this.v.set(tr.x, tr.y, tr.z));
+      if (Math.abs(l.z) < r && this.inOpening(l)) return p;
+    }
+    return null;
+  }
+
+  private other(p: Portal) { return this.portals[0] === p ? this.portals[1] : this.portals[0]; }
+
+  /** Pose eines Körpers, durch das Portal `from` auf die andere Seite abgebildet. */
+  private mirrored(t: Thing, from: Portal) {
+    const tr = t.body.translation(), r = t.body.rotation();
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(tr.x, tr.y, tr.z),
+      new THREE.Quaternion(r.x, r.y, r.z, r.w), new THREE.Vector3(1, 1, 1))
+      .premultiply(portalTransform(from.group.matrixWorld, this.other(from).group.matrixWorld));
+    const pos = new THREE.Vector3(), rot = new THREE.Quaternion();
+    m.decompose(pos, rot, new THREE.Vector3());
+    return { pos, rot };
+  }
+
+  /** Geister-Körper anlegen, nachführen, entfernen. */
+  private updateTwins(live: boolean) {
+    for (const [t, tw] of this.twins) {
+      const from = live && this.things.alive(t) ? this.crossing(t) : null;
+      if (from !== tw.from) this.dropTwin(t);
+    }
+    if (!live) return;
+    for (const t of this.things.list) {
       if (!t.dynamic) continue;
-      const surfs = placed.filter((p) => this.inTunnel(t, p)).map((p) => p.surface!);
-      if (surfs.length) this.open.set(handle, surfs);
+      const from = this.crossing(t);
+      if (!from) continue;
+      const { pos, rot } = this.mirrored(t, from);
+      const tw = this.twins.get(t);
+      if (tw) {
+        tw.body.setNextKinematicTranslation(pos);
+        tw.body.setNextKinematicRotation(rot);
+        continue;
+      }
+      // Kinematisch: schiebt Objekte auf der Austrittsseite weg, kollidiert nicht mit der Wand, in der er steckt.
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+        .setTranslation(pos.x, pos.y, pos.z).setRotation(rot));
+      this.world.createCollider(colliderFor(t.kind), body);
+      const mesh = new THREE.Mesh(t.mesh.geometry, t.mesh.material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      this.scene.add(mesh);
+      this.twins.set(t, { body, mesh, from });
+    }
+  }
+
+  private dropTwin(t: Thing) {
+    const tw = this.twins.get(t);
+    if (!tw) return;
+    this.world.removeRigidBody(tw.body);
+    this.scene.remove(tw.mesh);
+    this.twins.delete(t);
+  }
+
+  /** Jedes Bild: Klon-Meshes exakt auf die gespiegelte Pose des Originals setzen. */
+  syncClones() {
+    for (const [t, tw] of this.twins) {
+      if (!this.things.alive(t)) { this.dropTwin(t); continue; }
+      tw.mesh.matrix.compose(t.mesh.position, t.mesh.quaternion, new THREE.Vector3(1, 1, 1))
+        .premultiply(portalTransform(tw.from.group.matrixWorld, this.other(tw.from).group.matrixWorld));
+      tw.mesh.matrixWorldNeedsUpdate = true;
     }
   }
 
@@ -110,6 +187,7 @@ export class Teleporter {
     b.setRotation(nr, true);
     b.setLinvel(nv, true);
     b.setAngvel(nw, true);
+    this.dropTwin(t); // Zwilling wechselt die Seite und entsteht im nächsten Schritt neu
     this.onTeleport(t);
   }
 

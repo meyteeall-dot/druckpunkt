@@ -10,6 +10,7 @@ import { Tools } from './world3d/tools';
 import { Portal, fitPortal, surfaceAt } from './world3d/portal';
 import { PortalRenderer } from './world3d/portalRender';
 import { Teleporter } from './world3d/teleport';
+import { Trajectory } from './world3d/trajectory';
 import { FixedLoop } from './core/loop';
 import { bindToolbar } from './ui/toolbar';
 import { toast } from './ui/toast';
@@ -23,7 +24,8 @@ const things = new Things(scene, world);
 const portals = { blue: new Portal('blue', scene), orange: new Portal('orange', scene) };
 const portalRenderer = new PortalRenderer(renderer, scene, [portals.blue, portals.orange], room.snap);
 const tools = new Tools(cam, things, room.surfaces, portals);
-const teleporter = new Teleporter(things, [portals.blue, portals.orange], surfacesOf, (t) => tools.drop(t));
+const teleporter = new Teleporter(things, [portals.blue, portals.orange], surfacesOf, world, scene, (t) => tools.drop(t));
+const trajectory = new Trajectory(scene, world, [portals.blue, portals.orange]);
 const loop = new FixedLoop();
 bindInput(canvas, cam, tools);
 bindToolbar();
@@ -89,6 +91,9 @@ renderer.setAnimationLoop((now) => {
     teleporter.afterStep();
   });
   things.sync();
+  teleporter.syncClones();
+  const thrown = tools.heldThrow();
+  if (thrown) trajectory.show(thrown.pos, thrown.vel, thrown.body); else trajectory.hide();
   cam.update(dt);
   const time = now / 1000;
   portals.blue.update(dt, time);
@@ -100,4 +105,4 @@ renderer.setAnimationLoop((now) => {
 });
 
 // Nur im Dev-Server: Zugriff für Konsole und automatische Tests.
-if (import.meta.env.DEV) Object.assign(window, { lab: { things, portals, world, cam } });
+if (import.meta.env.DEV) Object.assign(window, { lab: { things, portals, world, cam, loop } });

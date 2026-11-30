@@ -9,7 +9,7 @@ npm run dev        # zeigt Local- und Network-Adresse; Network-Adresse am iPad/H
 npm run build      # Produktions-Build nach portal/dist
 ```
 
-## Steuerung (Stand Meilenstein 4)
+## Steuerung (Stand Meilenstein 5)
 - Werkzeugleiste unten: **Blau**, **Orange**, **Greifen**, **Spawnen**, **Löschen**
 - Portale: mit Blau/Orange auf eine weiße Fläche tippen. Am PC zusätzlich: Linksklick (mit Greifen) = blau, Rechtsklick = orange
 - Deckenportal: bei aktivem Portalwerkzeug „Decke darüber“ wählen (oder Taste `C`) – der Tipp wird senkrecht an die Decke projiziert
@@ -17,6 +17,8 @@ npm run build      # Produktions-Build nach portal/dist
 - Objekte durchqueren Portale mit erhaltenem Impuls (Endgeschwindigkeit 30 m/s); Boden- + Deckenportal = Endlosfall
 - Doppeltipp auf ein Portal (mit Greifen) = Kamera fliegt davor und blickt hindurch; Doppeltipp/Verschieben/Esc = zurück
 - Greifen: Objekt ziehen = an Feder halten (hebt 1,5 m an), loslassen = werfen; Mausrad beim Halten = Höhe
+- Beim Halten zeigt eine gestrichelte Linie die Flugbahn beim Loslassen – auch durch Portale, mit Landemarke
+- Halb durchgesteckte Objekte erscheinen auf beiden Seiten; der herausragende Teil stößt dort physikalisch an
 - Greifen auf Bauteil (Rampe/Schräge/Block): ziehen = verschieben, kurz tippen = 45° drehen
 - Doppeltipp auf Würfel/Kugel = Kamera folgt (Verschieben oder Esc beendet)
 - Oben rechts: Pause (Leertaste), Reset (`R`), isometrisch (`O`)

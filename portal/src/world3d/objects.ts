@@ -45,6 +45,14 @@ const BLUEPRINT: Record<Kind, { geo: THREE.BufferGeometry; mat: THREE.Material; 
 })();
 
 export const isDynamic = (k: Kind) => BLUEPRINT[k].dynamic;
+/** Neue Collider-Beschreibung derselben Form (für Geister-Körper auf der anderen Portalseite). */
+export const colliderFor = (k: Kind) => BLUEPRINT[k].collider();
+/** Radius der Umkugel (m): ab diesem Abstand zur Portalebene ragt nichts mehr hindurch. */
+export const radiusOf = (k: Kind) => {
+  const g = BLUEPRINT[k].geo;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  return g.boundingSphere!.radius;
+};
 
 export class Things {
   readonly list: Thing[] = [];

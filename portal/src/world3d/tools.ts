@@ -190,11 +190,24 @@ export class Tools {
       return;
     }
     // Loslassen = werfen mit der Wischgeschwindigkeit der letzten ~100 ms.
+    const v = this.swipeVelocity(h);
+    if (v) thing.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+  }
+
+  /** Wischgeschwindigkeit der letzten ~100 ms; null, wenn der Finger gerade stillsteht. */
+  private swipeVelocity(h: Held) {
     const a = h.trail[0], z = h.trail[h.trail.length - 1];
-    if (a && z && z.t - a.t > 10 && performance.now() - z.t < 80) {
-      const v = z.p.clone().sub(a.p).divideScalar((z.t - a.t) / 1000).clampLength(0, MAX_THROW);
-      thing.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
-    }
+    if (!a || !z || z.t - a.t <= 10 || performance.now() - z.t >= 80) return null;
+    return z.p.clone().sub(a.p).divideScalar((z.t - a.t) / 1000).clampLength(0, MAX_THROW);
+  }
+
+  /** Für die Flugbahn-Vorschau: gehaltener Körper + Geschwindigkeit, die er beim Loslassen hätte. */
+  heldThrow() {
+    const h = this.held;
+    if (!h?.thing.dynamic) return null;
+    const b = h.thing.body, t = b.translation(), lv = b.linvel();
+    return { body: b, pos: new THREE.Vector3(t.x, t.y, t.z),
+      vel: this.swipeVelocity(h) ?? new THREE.Vector3(lv.x, lv.y, lv.z) };
   }
 
   /** Gehaltenes Objekt ist durch ein Portal gefallen: loslassen (die Feder zöge es sonst zurück). */
