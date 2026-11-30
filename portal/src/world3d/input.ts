@@ -1,15 +1,18 @@
 import type { BirdCamera } from './camera';
+import type { Tools } from './tools';
+
+const TAP_SLOP = 6; // px Bewegung, ab der aus einem Tipp ein Ziehen wird
 
 /**
- * Kamera-Gesten für Maus und Touch über Pointer Events.
- * PC:    Links-/Rechts-/Mittel-Drag = Orbit, Shift-Drag = Pan, Mausrad = Zoom.
- * Touch: 1 Finger = Orbit, 2 Finger = Pan + Pinch-Zoom + Drehen.
- * Werkzeuge (Portal setzen, Greifen …) hängen sich in Meilenstein 2/3 davor.
+ * Eingabe-Weiche für Maus und Touch (Pointer Events).
+ * Zuerst darf das Werkzeug die Geste übernehmen (z. B. Objekt greifen), sonst steuert sie die Kamera.
+ * PC:    Links = Werkzeug bzw. Orbit, Rechts-/Mittel-Drag = Orbit, Shift-Drag = Pan, Rad = Zoom.
+ * Touch: 1 Finger = Werkzeug bzw. Orbit, 2 Finger = Pan + Pinch-Zoom + Drehen.
  */
-export function bindCameraInput(el: HTMLElement, cam: BirdCamera) {
+export function bindInput(el: HTMLElement, cam: BirdCamera, tools: Tools) {
   const pts = new Map<number, { x: number; y: number }>();
-  let pan = false;
-  // Vorheriger Zustand der Zwei-Finger-Geste.
+  let first = { id: -1, x: 0, y: 0, button: 0 };
+  let moved = false, pan = false, toolOwns = false;
   let prev: { cx: number; cy: number; d: number; a: number } | null = null;
 
   const pair = () => {
@@ -22,8 +25,15 @@ export function bindCameraInput(el: HTMLElement, cam: BirdCamera) {
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    pan = e.shiftKey;
-    prev = pts.size === 2 ? pair() : null;
+    if (pts.size === 1) {
+      first = { id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button };
+      moved = false;
+      pan = e.shiftKey;
+      toolOwns = e.button === 0 && !e.shiftKey && tools.down(e.clientX, e.clientY);
+    } else {
+      moved = true; // zweiter Finger: kein Tipp mehr
+      prev = pts.size === 2 ? pair() : null;
+    }
   });
 
   el.addEventListener('pointermove', (e) => {
@@ -31,7 +41,12 @@ export function bindCameraInput(el: HTMLElement, cam: BirdCamera) {
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
+    if (!moved && Math.hypot(e.clientX - first.x, e.clientY - first.y) > TAP_SLOP) moved = true;
 
+    if (toolOwns) {
+      if (e.pointerId === first.id) tools.move(e.clientX, e.clientY);
+      return;
+    }
     if (pts.size >= 2) {
       if (!prev) return;
       const now = pair();
@@ -49,7 +64,12 @@ export function bindCameraInput(el: HTMLElement, cam: BirdCamera) {
   });
 
   const up = (e: PointerEvent) => {
-    pts.delete(e.pointerId);
+    if (!pts.delete(e.pointerId)) return;
+    if (toolOwns) {
+      if (e.pointerId === first.id) { tools.up(moved); toolOwns = false; }
+    } else if (pts.size === 0 && !moved && e.type === 'pointerup') {
+      tools.tap(e.clientX, e.clientY, first.button);
+    }
     // Wechsel 2 → 1 Finger: Referenz neu setzen, sonst springt die Kamera.
     prev = pts.size === 2 ? pair() : null;
   };
@@ -58,6 +78,7 @@ export function bindCameraInput(el: HTMLElement, cam: BirdCamera) {
 
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (toolOwns && tools.wheel(e.deltaY)) return;
     // Trackpad-Pinch kommt als wheel + ctrlKey mit kleinen Deltas → stärker gewichten.
     cam.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0012)));
   }, { passive: false });

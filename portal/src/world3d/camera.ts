@@ -31,6 +31,11 @@ export class BirdCamera {
   constructor(private bounds: { x: number; z: number }) {}
 
   get camera(): THREE.Camera { return this.iso ? this.ortho : this.persp; }
+  get yaw() { return this.cur.yaw; }
+
+  /** Liefert die Position des verfolgten Objekts, null = Objekt weg. */
+  private followFn: (() => THREE.Vector3 | null) | null = null;
+  follow(fn: (() => THREE.Vector3 | null) | null) { this.followFn = fn; }
 
   private fitted = false;
 
@@ -57,6 +62,7 @@ export class BirdCamera {
 
   /** Verschieben am Boden; Pixel-Deltas, der Boden "klebt" ungefähr am Finger. */
   pan(dx: number, dy: number) {
+    this.followFn = null; // Verschieben beendet das Folgen
     const g = this.goal;
     const s = (2 * g.dist * Math.tan((BirdCamera.FOV * DEG) / 2)) / this.viewH;
     const sy = s / Math.sin(g.pitch); // Bodenverkürzung bei schräger Sicht ausgleichen
@@ -74,6 +80,10 @@ export class BirdCamera {
   update(dt: number) {
     const k = 1 - Math.exp(-dt * 12); // bildratenunabhängige Dämpfung
     const g = this.goal, c = this.cur;
+    if (this.followFn) {
+      const p = this.followFn();
+      if (p) g.target.copy(p); else this.followFn = null;
+    }
     c.yaw += (g.yaw - c.yaw) * k;
     c.pitch += (g.pitch - c.pitch) * k;
     c.dist += (g.dist - c.dist) * k;

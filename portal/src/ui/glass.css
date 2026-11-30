@@ -44,5 +44,36 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .iconbtn svg{width:20px;height:20px;stroke:var(--muted);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .iconbtn[aria-pressed="true"] svg{stroke:var(--ink)}
 .iconbtn[aria-pressed="true"]{background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.6))}
+.actions{display:flex;gap:8px}
+#btn-pause .i-play,#btn-pause[aria-pressed="true"] .i-pause{display:none}
+#btn-pause[aria-pressed="true"] .i-play{display:inline}
 
+/* ---------- Werkzeugleiste ---------- */
+.dock{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:5;
+  display:flex;flex-direction:column;align-items:center;gap:8px;max-width:calc(100vw - 20px)}
+.tools{display:flex;gap:4px;padding:6px;border-radius:26px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:68px;padding:9px 8px 7px;border-radius:20px;
+  color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.02em;
+  transition:color .25s,background .25s,box-shadow .25s,transform .35s var(--spring)}
+.tool:active{transform:scale(.92)}
+.tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tool[aria-pressed="true"]{color:var(--ink);background:rgba(255,255,255,.92);
+  box-shadow:inset 0 1px 0 #fff,0 4px 12px -4px rgba(20,30,60,.25)}
+.chips{display:flex;gap:4px;padding:5px;border-radius:999px;overflow-x:auto;max-width:100%;scrollbar-width:none;
+  transition:opacity .25s,transform .45s var(--spring)}
+.chips.off{opacity:0;transform:translateY(10px) scale(.96);pointer-events:none}
+.chip{flex:none;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted);transition:background .2s,color .2s}
+.chip[aria-pressed="true"]{background:var(--ink);color:#fff}
+
+/* ---------- Hinweis ---------- */
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 66px);z-index:6;pointer-events:none;
+  padding:10px 16px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;
+  opacity:0;transform:translate(-50%,-8px) scale(.97);transition:opacity .25s,transform .45s var(--spring)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:430px){
+  .brand{padding:0 12px}
+  .word{font-size:11.5px;letter-spacing:.1em}
+  .tool{min-width:62px}
+}
 @media (prefers-reduced-motion:reduce){ .brand .dot{animation:none} }

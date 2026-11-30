@@ -104,9 +104,9 @@ export function buildRoom(scene: THREE.Scene) {
 
   /**
    * Keil: Schräge steigt Richtung lokal -Z an. Schräge (und optional Rückwand) portalfähig,
-   * Dreiecksseiten dunkel. Die Seiten-Meshes landen in `solids` (später konvexe Collider).
+   * Dreiecksseiten dunkel. Die sechs Eckpunkte landen in `hulls` (konvexer Collider).
    */
-  const solids: THREE.Mesh[] = [];
+  const hulls: THREE.Vector3[][] = [];
   function wedge(x: number, z: number, rotY: number, w: number, len: number, h: number, back: boolean) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
@@ -120,8 +120,10 @@ export function buildRoom(scene: THREE.Scene) {
       const m = new THREE.Mesh(geo, darkSide);
       m.castShadow = m.receiveShadow = true;
       g.add(m);
-      solids.push(m);
     }
+    g.updateMatrixWorld(true);
+    hulls.push([-w / 2, w / 2].flatMap((sx) =>
+      [V(sx, 0, len / 2), V(sx, 0, -len / 2), V(sx, h, -len / 2)].map((p) => p.applyMatrix4(g.matrixWorld))));
   }
   wedge(6, 0, 0, 4, 6, ph, false);              // Rampe zur Plattform (~14°)
   wedge(-6, -6, Math.PI / 2, 4, 3.5, 3.5, true); // 45°-Schräge für Fling-Experimente
@@ -148,5 +150,5 @@ export function buildRoom(scene: THREE.Scene) {
     }
   }
 
-  return { surfaces, solids, update };
+  return { surfaces, hulls, update };
 }

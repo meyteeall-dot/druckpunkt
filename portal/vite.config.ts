@@ -4,5 +4,5 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   server: { host: true },
-  build: { chunkSizeWarningLimit: 3000 }, // three + Rapier sind bewusst ein Bundle (offline)
+  build: { chunkSizeWarningLimit: 6000 }, // three + Rapier (WASM eingebettet) bewusst ein Bundle, offline-fähig
 });
