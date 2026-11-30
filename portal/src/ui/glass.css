@@ -1,0 +1,48 @@
+/* Druckpunkt-Glas in heller Liquid-Glass-Ausführung.
+   Kein UI-Akzent in Orange: Blau/Orange gehören allein den Portalen. */
+:root{
+  --bg:#dde2ea;
+  --ink:#1b2030;
+  --muted:#6b7488;
+  --line:rgba(255,255,255,.75);
+  --glass:linear-gradient(160deg,rgba(255,255,255,.72),rgba(255,255,255,.38));
+  --glass-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(20,30,60,.06),
+                 0 10px 30px -12px rgba(20,30,60,.35),0 2px 6px -2px rgba(20,30,60,.12);
+  --blur:blur(22px) saturate(180%);
+  --portal-blue:#2f7bff;
+  --portal-orange:#ff8a3d;
+  --spring:cubic-bezier(.2,1.6,.35,1);
+  --f-display:"Unbounded","Arial Black",system-ui,sans-serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);
+  overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+.glass{border:1px solid var(--line);background:var(--glass);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--glass-shadow)}
+
+.top{position:fixed;left:0;right:0;top:0;z-index:5;pointer-events:none;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px) 0 calc(env(safe-area-inset-left) + 14px)}
+.top > *{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;height:42px;padding:0 16px;border-radius:999px}
+.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--portal-blue);
+  box-shadow:0 0 8px rgba(47,123,255,.7);animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.45;box-shadow:0 0 3px rgba(47,123,255,.5)}}
+.word{font-family:var(--f-display);font-weight:800;font-size:14px;letter-spacing:.14em;text-transform:uppercase}
+.word i{font-style:normal;color:var(--muted)}
+
+.iconbtn{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;transition:transform .35s var(--spring)}
+.iconbtn:active{transform:scale(.9)}
+.iconbtn svg{width:20px;height:20px;stroke:var(--muted);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.iconbtn[aria-pressed="true"] svg{stroke:var(--ink)}
+.iconbtn[aria-pressed="true"]{background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.6))}
+
+@media (prefers-reduced-motion:reduce){ .brand .dot{animation:none} }
