@@ -31,6 +31,12 @@ export const LEXICON: Term[] = [
   { term: 'Chelsea Boots', group: 'Schuhe', shape: 'Schuhe', text: 'Knöchelhoch mit Gummizug an der Seite. Passen zu fast allem.' },
   { term: 'Mules', group: 'Schuhe', shape: 'Schuhe', text: 'Vorn geschlossen, hinten offen. Bequem, elegant bis lässig.' },
   { term: 'Brogues', group: 'Schuhe', shape: 'Schuhe', text: 'Schuhe mit Lochmuster (Lochung) am Leder. Klassischer britischer Stil.' },
+  { term: 'Creolen', group: 'Schmuck', shape: 'Ohrringe', text: 'Runde Ohrringe, von dezent bis groß. Passen zu Alltag und Abend, am besten bei zurückgesteckten Haaren.' },
+  { term: 'Choker', group: 'Schmuck', shape: 'Kette', text: 'Eng am Hals anliegende Kette. Wirkt grafisch, passt zu U-Boot- und Trägerausschnitten.' },
+  { term: 'Gliederkette', group: 'Schmuck', shape: 'Kette', text: 'Kette aus ineinandergreifenden Ringen. Robust, zeitlos, gut zum Schichten mit feinen Ketten.' },
+  { term: 'Layering', group: 'Schmuck', shape: 'Kette', text: 'Mehrere Ketten in verschiedenen Längen übereinander. Faustregel: Abstand von etwa 5 cm, ein Anhänger als Blickfang.' },
+  { term: 'Siegelring', group: 'Schmuck', shape: 'Ring', text: 'Ring mit flacher, oft gravierter Platte. Klassisch am kleinen Finger.' },
+  { term: 'Statement-Piece', group: 'Schmuck', shape: 'Brosche', text: 'Ein auffälliges Schmuckstück. Alles andere dezent halten, damit es wirkt.' },
 ]
 
 export const CARE_SYMBOLS: { label: string; meaning: string; icon: 'tub' | 'tri' | 'sq' | 'iron' | 'circ'; num?: string; cross?: boolean; hand?: boolean }[] = [
@@ -56,6 +62,7 @@ export const STAINS: [string, string][] = [
   ['Blut', 'Nur kalt behandeln! Heißes Wasser fixiert Eiweiß. Mit kaltem Salzwasser auswaschen.'],
 ]
 export const STORAGE = [
+  'Schmuck einzeln lagern (Beutel oder Fach), damit Ketten sich nicht verknoten und nichts zerkratzt. Silber trocken und luftdicht aufbewahren.',
   'Strick liegend falten statt aufhängen, sonst leiern Schultern aus.',
   'Blazer und Hemden auf breite Bügel, Hosen am Bund oder gefaltet.',
   'Leder und Wolle atmen lassen: keine Plastikhüllen, lieber Baumwollbeutel.',

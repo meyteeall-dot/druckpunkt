@@ -28,10 +28,13 @@ npm run build && npm run preview
 
 ## Funktionen
 - **Schrank:** Foto per Kamera/Galerie (mehrfach), automatische Hintergrundentfernung mit Zuschnitt aufs Motiv (mittig im Quadrat; ohne Modell Zuschnitt nach Hintergrundfarbe) und Farberkennung, Suche, Filter, Sortierung, Sammlungen (Tags), Mehrfachauswahl, Status (Wäsche, Reparatur, verliehen), Papierkorb 30 Tage, Rückgängig-Toasts.
+- **Auto-Scan:** Teil vor die Kamera halten, es wird automatisch aufgenommen, freigestellt und gespeichert. Der Scanner schätzt aus Größe und Form, ob Kleidung, Schuhe oder Schmuck im Bild ist (oder du stellst den Bereich fest ein). Optional KI-Tags für Material und Muster.
+- **Schmuck:** Eigener Bereich mit Typen (Kette, Anhänger, Ring …), Zusammengehörigkeit (Anhänger ↔ Kette), Status kaputt/verloren mit Ersatzvorschlag, Einbindung in Outfits.
 - **Outfits:** Collage mit Drag, Pinch und Drehen, Schnell-Modus, Live-Farbscore, Würfeln, „Vervollständige mein Outfit“, virtuelle Puppe, Export 1:1 / 9:16, Duplizieren.
 - **Farben:** Farbkreis mit sechs Harmonien, Schrank-Analyse, Kombinier-Hilfe, Farbtyp-Check, Psychologie, Trendfarben, Kontrast- und Farbenblind-Prüfung.
 - **Planung:** Wetter (Open-Meteo), Packliste/Kapselgarderobe, Anlass-Planer, Monatskalender mit Streak und Erfolgen, Wäsche-Tracker.
-- **Einkauf:** Lücken-Analyse mit Kombinationszähler, Wunschliste (passt zu / schon ähnlich), Kapsel-Challenge, Nachhaltigkeits-Score, Verkaufshelfer (Text, Preisvorschlag, Bild).
+- **Saison & Rückblick:** Saison-Rotation mit Erinnerung (ein- und auslagern), Monats- und Jahresrückblick als Karten und teilbares Bild. Ausleih-Tracker mit Erinnerung nach 30 Tagen.
+- **Einkauf:** Kaufberatung ohne KI (Passform, Doppelung, Preis pro Tragen, Budget; mit KI zusätzlich Marke und Stil), Paket-Planer für Sammelbestellungen (markieren, prüfen, als Bild zeigen), Lücken-Analyse mit Kombinationszähler, Wunschliste (passt zu / schon ähnlich), Kapsel-Challenge, Nachhaltigkeits-Score, Verkaufshelfer (Text, Preisvorschlag, Bild).
 - **Inspiration & Lookbook:** Screenshots/Zwischenablage, Palette, Nachbauen aus dem eigenen Schrank, Stil-Profil, Lookbook (Magazin, Slideshow, PDF), Abstimmungsbild.
 - **Wissen (offline):** Lexikon, Pflege (Waschsymbole, Flecken, Lagerung), Proportions-Lernkarten, Stil-Quiz, tägliche Challenge.
 - **KI (optional, eigener Key):** Foto-Analyse (auch beim Massen-Import), Stylist-Chat, Look aus Text, Outfit-Bewertung, Foto-Feedback, KI-Nachbau und Stil-Erkennung für Inspirationen, Kaufberatung, Verkaufstext, Pflegefragen. Key und Puppenfoto sind nicht in der Sicherung.

@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Item, type Wish } from '../lib/db'
-import { useAiReady, useCategories, useItems } from '../lib/hooks'
+import { useAiReady, useCategories, useItems, useSetting } from '../lib/hooks'
 import { ask, wardrobeText } from '../lib/ai'
-import { capsulePick, comboCount, gaps, resalePrice, sellText, sustainability, wishMatch } from '../lib/shop'
+import { capsulePick, comboCount, gaps, resalePrice, sellText, sustainability, wishMatch, buyAdvice } from '../lib/shop'
 import { resize } from '../lib/image'
 import { toast } from '../lib/toast'
 import { Chips, Empty, Page, Section, Stat, Swatch, Thumb } from '../components/ui'
@@ -36,18 +36,23 @@ function Gaps({ items }: { items: Item[] }) {
   </>)
 }
 
+export function Verdict({ w, items, budget }: { w: Wish; items: Item[]; budget?: number }) {
+  const a = buyAdvice({ color: w.color, price: w.price, category: w.category }, items, budget)
+  return <div className="mt-2 text-sm"><span className={`chip ${a.verdict === 'yes' ? '!bg-accent !text-white' : ''}`}>{a.verdict === 'yes' ? 'Lohnt sich' : a.verdict === 'maybe' ? 'Überlegen' : 'Eher nicht'}</span> <span className="text-muted">{a.lines.join(' ')}</span></div>
+}
+
 function Wishes({ items }: { items: Item[] }) {
   const wishes = useLiveQuery(() => db.wishlist.orderBy('priority').toArray(), []); const cats = useCategories(); const ai = useAiReady()
   const [f, setF] = useState<{ name: string; price: string; link: string; priority: string[]; category: string[]; color: string; img?: Blob }>({ name: '', price: '', link: '', priority: ['2'], category: ['Oberteil'], color: '#4a6a94' })
-  const [adv, setAdv] = useState<Record<number, string>>({})
+  const [adv, setAdv] = useState<Record<number, string>>({}); const [budget, setBudget] = useSetting('budget', ''); const [brand, setBrand] = useState('')
   async function add() {
     if (!f.name.trim()) return
-    await db.wishlist.add({ name: f.name.trim(), price: f.price ? Number(f.price.replace(',', '.')) : undefined, link: f.link || undefined, priority: Number(f.priority[0] ?? 2), color: f.color, img: f.img, ...{ category: f.category[0] } } as Wish)
-    setF({ ...f, name: '', price: '', link: '', img: undefined }); toast('Zur Wunschliste hinzugefügt')
+    await db.wishlist.add({ name: f.name.trim(), price: f.price ? Number(f.price.replace(',', '.')) : undefined, link: f.link || undefined, priority: Number(f.priority[0] ?? 2), color: f.color, img: f.img, brand: brand.trim() || undefined, ...{ category: f.category[0] } } as Wish)
+    setF({ ...f, name: '', price: '', link: '', img: undefined }); setBrand(''); toast('Zur Wunschliste hinzugefügt')
   }
   async function advise(w: Wish & { category?: string }) {
     try {
-      const r = await ask('Du bist ein ehrlicher Kaufberater. Antworte auf Deutsch in max. 4 Sätzen: Lohnt sich dieser Kauf für diesen Schrank? Nenne konkrete vorhandene Teile, die dazu passen, oder ob etwas Ähnliches schon da ist.', [{ role: 'user', content: `Schrank:\n${wardrobeText(items)}\n\nWunsch: ${w.name}, Kategorie ${w.category ?? '?'}, Farbe ${w.color ?? '?'}, Preis ${w.price ?? '?'} €` }], 350)
+      const r = await ask('Du bist ein ehrlicher Kaufberater. Antworte auf Deutsch in max. 6 kurzen Sätzen und ende mit „Urteil: kaufen / warten / lassen“. Beurteile: 1) passt es zum Stil, der sich aus dem Schrank ergibt, und wirkt es frisch, 2) welche vorhandenen Teile passen dazu oder ist etwas Ähnliches schon da, 3) ob die Marke für diesen Preis ein faires Preis-Leistungs-Verhältnis hat (sage ehrlich, wenn du die Marke nicht kennst), 4) ob es zum Budget passt.', [{ role: 'user', content: `Schrank:\n${wardrobeText(items)}\n\nWunsch: ${w.name}, Marke ${w.brand ?? '?'}, Kategorie ${w.category ?? '?'}, Farbe ${w.color ?? '?'}, Preis ${w.price ?? '?'} €, Budget ${budget || '?'} €` }], 350)
       setAdv((a) => ({ ...a, [w.id!]: r.text }))
     } catch (e) { toast((e as Error).message) }
   }
@@ -55,18 +60,21 @@ function Wishes({ items }: { items: Item[] }) {
     <div className="card p-4 mb-6 space-y-3">
       <input className="field" aria-label="Name des Wunschteils" placeholder="Was wünschst du dir?" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <Chips options={cats} value={f.category} onChange={(v) => v[0] && setF({ ...f, category: v })} />
-      <div className="grid grid-cols-2 gap-2"><input className="field" inputMode="decimal" placeholder="Preis €" aria-label="Preis" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /><input className="field" placeholder="Link" aria-label="Link" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} /></div>
+      <div className="grid grid-cols-2 gap-2"><input className="field" placeholder="Marke" aria-label="Marke" value={brand} onChange={(e) => setBrand(e.target.value)} /><input className="field" inputMode="decimal" placeholder="Preis €" aria-label="Preis" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /><input className="field col-span-2" placeholder="Link" aria-label="Link" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} /></div>
       <div className="flex items-center gap-3"><label className="text-xs">Farbe<input type="color" aria-label="Farbe wählen" className="block size-11" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} /></label>
         <label className="btn flex-1 cursor-pointer">{f.img ? '✓ Foto' : 'Foto wählen'}<input type="file" accept="image/*" hidden onChange={async (e) => { const x = e.target.files?.[0]; if (x) setF({ ...f, img: await resize(x, 400) }) }} /></label></div>
       <div><span className="label">Priorität</span><Chips options={['1', '2', '3']} value={f.priority} onChange={(v) => v[0] && setF({ ...f, priority: v })} /></div>
       <button className="btn btn-primary w-full" disabled={!f.name.trim()} onClick={() => void add()}>Hinzufügen</button>
     </div>
+    <div className="flex items-center gap-3 mb-4"><label className="text-sm flex-1">Budget pro Teil (€)<input className="field mt-1" inputMode="decimal" aria-label="Budget pro Teil" placeholder="z. B. 80" value={budget} onChange={(e) => void setBudget(e.target.value)} /></label>
+      <Link to="/paket" className="btn">Paket planen</Link></div>
     {wishes && !wishes.length && <Empty cat="Tasche" text="Noch keine Wünsche. Fehlende Teile aus „Lücken“ oder „Inspiration“ landen hier." />}
     <ul className="space-y-3">{(wishes ?? []).map((w) => { const m = wishMatch({ color: w.color, category: (w as Wish & { category?: string }).category }, items); return (
       <li key={w.id} className="card p-4">
         <div className="flex items-center gap-3">{w.img ? <Thumb blob={w.img} alt="" className="size-14 rounded-xl" /> : w.color && <Swatch hex={w.color} size={40} />}
           <div className="flex-1 min-w-0"><p className="font-medium truncate">{w.name}</p><p className="text-xs text-muted">Priorität {w.priority}{w.price ? ` · ${w.price} €` : ''}{w.link && <> · <a className="underline" href={w.link} target="_blank" rel="noreferrer noopener">Link</a></>}</p></div>
           <button className="text-xs underline min-h-11 px-2" onClick={() => { const copy = { ...w }; void db.wishlist.delete(w.id!); toast('Gekauft oder entfernt', () => void db.wishlist.add(copy)) }}>Erledigt</button></div>
+        <Verdict w={w} items={items} budget={Number(String(budget).replace(',', '.')) || undefined} />
         <p className="text-sm mt-2">{m.similar ? <>Du hast schon etwas Ähnliches: <Link className="underline" to={`/item/${m.similar.id}`}>{m.similar.name}</Link>.</> : <>Passt zu <b>{m.fits}</b> deiner Teile.</>}</p>
         {ai && <button className="chip mt-2" onClick={() => void advise(w as Wish & { category?: string })}>✦ KI fragen</button>}
         {adv[w.id!] && <p className="text-sm mt-2 rounded-2xl bg-bg p-3 whitespace-pre-wrap">{adv[w.id!]}</p>}

@@ -7,7 +7,7 @@ export const t = {
   patterns: ['uni', 'gestreift', 'kariert', 'geblümt', 'Print'],
   fits: ['oversized', 'slim', 'regular'],
   conditions: ['neu', 'sehr gut', 'gut', 'gebraucht'],
-  statuses: { clean: 'Sauber', laundry: 'In Wäsche', repair: 'In Reparatur', lent: 'Verliehen', sold: 'Aussortiert' } as Record<string, string>,
+  statuses: { clean: 'Sauber', laundry: 'In Wäsche', repair: 'In Reparatur', lent: 'Verliehen', sold: 'Aussortiert', broken: 'Kaputt', lost: 'Verloren' } as Record<string, string>,
   styles: ['casual', 'streetwear', 'elegant', 'sportlich', 'minimalistisch', 'vintage', 'Y2K', 'Business', 'boho', 'preppy'],
   moods: ['entspannt', 'selbstbewusst', 'verspielt', 'seriös', 'mutig'],
   palettes: { komplementaer: 'Komplementär', analog: 'Analog', triadisch: 'Triadisch', tetradisch: 'Tetradisch', monochrom: 'Monochrom', split: 'Split-Komplementär' } as Record<string, string>,
@@ -25,6 +25,9 @@ export const t = {
   trends: { saison: 'Winter 2026/27', farben: ['#6e1423', '#1d4a33', '#c8b08a', '#4a6a94', '#d9663a', '#3a3d42'] },
   onboarding: { title: 'Willkommen bei Wardrobe', name: 'Wie heißt du?', style: 'Welche Stile magst du?', tone: 'Dein Unterton', fav: 'Lieblingsfarben', demo: 'Mit Demo-Schrank starten (30 Beispielteile)' },
 }
+export const JEWEL_TYPES = ['Kette', 'Anhänger', 'Ring', 'Ohrringe', 'Armband', 'Uhr', 'Brosche'] as const
+export const AREAS = ['Kleidung', 'Schuhe', 'Schmuck'] as const
+export const areaOf = (cat: string) => (cat === 'Schuhe' ? 'Schuhe' : cat === 'Schmuck' ? 'Schmuck' : 'Kleidung')
 export const COLOR_QUIZ = [
   { q: 'Hautton', a: [['hell mit rosigem Schimmer', -1], ['elfenbein/pfirsich', 1], ['olive/neutral', 0], ['dunkel', 0]] },
   { q: 'Haarfarbe (natürlich)', a: [['aschblond/dunkelbraun-kühl', -1], ['goldblond/rotbraun', 1], ['schwarz', -1], ['mittelbraun', 0]] },

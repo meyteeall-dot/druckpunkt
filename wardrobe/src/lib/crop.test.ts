@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { squareAround, subjectBox } from './crop'
+import { guessArea, squareAround, subjectBox } from './crop'
 
 const img = (w: number, h: number, fill: (x: number, y: number) => number[]) => {
   const d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.set(fill(x, y), (y * w + x) * 4); return d
@@ -21,5 +21,13 @@ describe('crop', () => {
   it('Quadrat zentriert um die Box, mit Rand', () => {
     const s = squareAround({ x: 10, y: 10, w: 100, h: 50 }, 0.1)
     expect(s.w).toBe(120); expect(s.h).toBe(120); expect(s.x + s.w / 2).toBe(60); expect(s.y + s.h / 2).toBe(35)
+  })
+})
+
+describe('guessArea', () => {
+  it('erkennt Schmuck, Schuhe, Kleidung', () => {
+    expect(guessArea({ x: 0, y: 0, w: 10, h: 10 }, 72, 54)).toBe('Schmuck')
+    expect(guessArea({ x: 0, y: 0, w: 40, h: 24 }, 72, 54)).toBe('Schuhe')
+    expect(guessArea({ x: 0, y: 0, w: 40, h: 50 }, 72, 54)).toBe('Kleidung')
   })
 })

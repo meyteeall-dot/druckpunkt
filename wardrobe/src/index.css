@@ -57,3 +57,6 @@ button { min-height: 44px; }
   body { background: #fff !important; } body::before, nav, .no-print { display: none !important; }
   .print-page { break-after: page; } main { max-width: none !important; padding: 0 !important; }
 }
+
+.scan-chips .chip { background: #ffffff14; border-color: #ffffff33; color: #fff; }
+.scan-chips .chip[aria-pressed="true"] { background: #fff; color: #000; }

@@ -1,12 +1,14 @@
 import Dexie, { type Table } from 'dexie'
 
-export type Status = 'clean' | 'laundry' | 'repair' | 'lent' | 'sold'
+export type Status = 'clean' | 'laundry' | 'repair' | 'lent' | 'sold' | 'broken' | 'lost'
 export interface Item {
   id?: number; name: string; category: string; sub?: string; brand?: string; size?: string
   color: string; colors: string[]; pattern: string; material?: string
   seasons: string[]; occasions: string[]; fit: string
   boughtAt?: string; price?: number; shop?: string; care?: string; condition: string; notes?: string
   tags: string[]; fav: boolean; status: Status; wornCount: number; lastWorn?: number
+  lentTo?: string; lentAt?: number // Ausleih-Tracker
+  pairedWith?: number[] // Schmuck: gehört zusammen (z. B. Anhänger ↔ Kette)
   img: Blob; thumb: Blob; createdAt: number; deletedAt?: number
 }
 export interface Layer { itemId: number; x: number; y: number; s: number; r: number } // x,y in % (Mitte), s = Breite in % der Fläche
@@ -14,7 +16,7 @@ export interface Outfit {
   id?: number; name: string; occasion?: string; season?: string; mood?: string; tags: string[]
   fav: boolean; notes?: string; layers: Layer[]; createdAt: number
 }
-export interface Wish { id?: number; name: string; category?: string; price?: number; link?: string; priority: number; color?: string; img?: Blob }
+export interface Wish { id?: number; name: string; category?: string; price?: number; link?: string; priority: number; color?: string; img?: Blob; brand?: string; parcel?: string; state?: 'keep' | 'maybe' | 'drop' }
 export interface Inspo { id?: number; img: Blob; colors: string[]; tags: string[]; board?: string; createdAt: number }
 export interface SavedPalette { id?: number; name: string; colors: string[] }
 export interface Setting { key: string; value: unknown }

@@ -15,6 +15,10 @@ import Colors from './pages/Colors'
 import Profile from './pages/Profile'
 import Onboarding from './pages/Onboarding'
 import Kauf from './pages/Kauf'
+import Scan from './pages/Scan'
+import Saison from './pages/Saison'
+import Paket from './pages/Paket'
+import Rueckblick from './pages/Rueckblick'
 import Waesche from './pages/Waesche'
 import Kalender from './pages/Kalender'
 import Lookbook from './pages/Lookbook'
@@ -50,6 +54,10 @@ export default function App() {
             <Route path="/" element={<Closet />} />
             <Route path="/item/:id" element={<ItemPage />} />
             <Route path="/outfits" element={<Outfits />} />
+            <Route path="/scan" element={<Scan />} />
+            <Route path="/paket" element={<Paket />} />
+            <Route path="/saison" element={<Saison />} />
+            <Route path="/rueckblick" element={<Rueckblick />} />
             <Route path="/kauf" element={<Kauf />} />
             <Route path="/waesche" element={<Waesche />} />
             <Route path="/kalender" element={<Kalender />} />

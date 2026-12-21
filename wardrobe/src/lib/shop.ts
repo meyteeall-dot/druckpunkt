@@ -44,13 +44,14 @@ export function gaps(items: Item[]): Gap[] {
     .sort((a, b) => b.gain - a.gain)
 }
 
-const COMPLEMENT: Record<Slot, Slot[]> = { Oberteil: ['Unten'], Unten: ['Oberteil'], Kleid: ['Schuhe', 'Jacke'], Jacke: ['Oberteil', 'Unten'], Schuhe: ['Oberteil', 'Unten'], Extras: ['Oberteil'] }
+const COMPLEMENT: Record<Slot, Slot[]> = { Oberteil: ['Unten'], Unten: ['Oberteil'], Kleid: ['Schuhe', 'Jacke'], Jacke: ['Oberteil', 'Unten'], Schuhe: ['Oberteil', 'Unten'], Schmuck: ['Oberteil'], Extras: ['Oberteil'] }
 export function wishMatch(w: Pick<Wish, 'color'> & { category?: string }, items: Item[]) {
-  if (!w.color) return { fits: 0, similar: undefined as Item | undefined }
+  if (!w.color) return { fits: 0, with: [] as Item[], similar: undefined as Item | undefined }
   const slot = slotOf(w.category ?? 'Oberteil')
   const act = items.filter((i) => !i.deletedAt)
+  const list = act.filter((i) => COMPLEMENT[slot].includes(slotOf(i.category)) && harmonyScore([w.color!, i.color]).score >= 80)
   return {
-    fits: act.filter((i) => COMPLEMENT[slot].includes(slotOf(i.category)) && harmonyScore([w.color!, i.color]).score >= 80).length,
+    fits: list.length, with: list,
     similar: act.find((i) => slotOf(i.category) === slot && colorDistance(i.color, w.color!) < 60),
   }
 }
@@ -81,4 +82,16 @@ export const resalePrice = (price: number | undefined, condition: string) =>
 export function sellText(i: Item, price?: number): string {
   const parts = [`${i.name}${i.brand ? ` von ${i.brand}` : ''}`, i.size ? `Größe ${i.size}` : '', `Zustand: ${i.condition}`, i.material ? `Material: ${i.material}` : '', i.pattern !== 'uni' ? `Muster: ${i.pattern}` : '', i.care ? `Pflege: ${i.care}` : '']
   return `${parts.filter(Boolean).join(' · ')}\n\n${i.notes ? i.notes + '\n\n' : ''}${price ? `Preis: ${price} € (VB)\n` : ''}Aus tierfreiem Nichtraucherhaushalt. Versand möglich, Abholung gern. Bei Fragen einfach melden!`
+}
+
+/** Kaufberatung ohne KI: Passform zum Schrank, Doppelung, Preis pro Tragen, Budget. `budget` = was du für dieses Teil ausgeben willst. */
+export function buyAdvice(w: Pick<Wish, 'color' | 'price'> & { category?: string }, items: Item[], budget?: number): { verdict: 'yes' | 'maybe' | 'no'; lines: string[] } {
+  const m = wishMatch(w, items); const lines: string[] = []; let score = 0
+  if (m.similar) { lines.push(`Etwas Ähnliches hast du schon: ${m.similar.name}.`); score -= 2 }
+  if (w.color) { lines.push(m.fits >= 5 ? `Passt farblich zu ${m.fits} deiner Teile.` : m.fits ? `Passt nur zu ${m.fits} deiner Teile.` : 'Passt farblich zu fast nichts im Schrank.'); score += m.fits >= 5 ? 2 : m.fits ? 0 : -2 }
+  if (w.price) {
+    const per = w.price / Math.max(10, Math.min(60, m.fits * 4)); lines.push(`Etwa ${per.toFixed(2).replace('.', ',')} € pro Tragen bei ${Math.max(10, Math.min(60, m.fits * 4))} Einsätzen.`)
+    if (budget) { const r = w.price / budget; lines.push(r <= 0.6 ? 'Gut im Budget.' : r <= 1 ? 'Kratzt am Budget.' : 'Über deinem Budget.'); score += r <= 0.6 ? 1 : r <= 1 ? 0 : -2 }
+  }
+  return { verdict: score >= 2 ? 'yes' : score >= 0 ? 'maybe' : 'no', lines }
 }

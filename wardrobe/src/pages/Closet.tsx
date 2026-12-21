@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { t } from '../i18n/de'
+import { AREAS, areaOf, JEWEL_TYPES, t } from '../i18n/de'
 import { db, type Item } from '../lib/db'
 import { useAiReady, useCalendar, useCategories, useItems, useSetting } from '../lib/hooks'
-import { processPhoto } from '../lib/image'
+import { addPhotoItem } from '../lib/addItem'
 import { colorName } from '../lib/color'
-import { ask, ITEM_SYSTEM, parseItemJson, toJpegBase64 } from '../lib/ai'
 import { dayKey, streak } from '../lib/streak'
+import { rotation, seasonKey, seasonOf } from '../lib/season'
 import { haptic, toast } from '../lib/toast'
 import OutfitView from '../components/OutfitView'
 import { Chips, Empty, Page, Swatch, Thumb } from '../components/ui'
@@ -21,8 +21,12 @@ function Hero({ items }: { items: Item[] }) {
   const cal = useCalendar(); const outfits = useLiveQuery(() => db.outfits.toArray(), [])
   const map = useMemo(() => new Map(items.map((i) => [i.id!, i])), [items])
   const today = dayKey(new Date()); const o = outfits?.find((x) => x.id === cal?.find((c) => c.date === today)?.outfitId)
-  const st = streak((cal ?? []).map((c) => c.date))
-  return (
+  const st = streak((cal ?? []).map((c) => c.date)); const [seen] = useSetting('seasonSeen', '')
+  const rot = rotation(items, seasonOf()); const lateLent = items.filter((i) => i.status === 'lent' && i.lentAt && Date.now() - i.lentAt > 30 * DAY)
+  const note = (to: string, text: string) => <Link key={to} to={to} className="block rounded-2xl bg-accent/15 px-4 py-3 text-sm mb-3 pop">{text} <span className="underline">Ansehen</span></Link>
+  return (<>
+    {seen !== seasonKey() && (rot.pack.length > 0 || rot.unpack.length > 0) && note('/saison', `Neue Saison: ${seasonOf()}. ${rot.pack.length} Teile einlagern, ${rot.unpack.length} rausholen?`)}
+    {lateLent.length > 0 && note('/waesche', `${lateLent.length} ${lateLent.length === 1 ? 'Teil ist' : 'Teile sind'} seit über 30 Tagen verliehen.`)}
     <section className="card p-5 mb-6 relative overflow-hidden">
       <div aria-hidden className="absolute -right-10 -top-10 size-40 rounded-full blur-3xl" style={{ background: 'var(--glow)' }} />
       <p className="label !mb-1">{new Date().toLocaleDateString('de', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
@@ -35,7 +39,7 @@ function Hero({ items }: { items: Item[] }) {
           <div className="flex gap-2 flex-wrap"><Link to="/planer" className="btn btn-primary">Vorschlag nach Wetter</Link><Link to="/outfit/neu" className="btn">Selbst bauen</Link></div></div>}
         {st > 0 && <div className="ml-auto text-center shrink-0" title="Tage in Folge mit eingetragenem Outfit"><p className="display text-3xl leading-none text-accent">{st}</p><p className="text-[10px] uppercase tracking-widest text-muted mt-1">Streak</p></div>}
       </div>
-    </section>
+    </section></>
   )
 }
 
@@ -46,6 +50,7 @@ export default function Closet() {
   const [occ, setOcc] = useState<string[]>([]); const [status, setStatus] = useState<string[]>([]); const [fav, setFav] = useState(false)
   const [stale, setStale] = useState(false); const [color, setColor] = useState<string>(); const [sort, setSort] = useState<string[]>(['Neueste'])
   const [tag, setTag] = useState<string[]>([])
+  const [area, setArea] = useState<string[]>([]); const [jt, setJt] = useState<string[]>([])
   const [open, setOpen] = useState(false); const [more, setMore] = useState(false)
   const [busy, setBusy] = useState<string>(); const [rmBg, setRmBg] = useState(true); const [msg, setMsg] = useState<string>()
   const [sel, setSel] = useState<number[] | null>(null)
@@ -55,7 +60,7 @@ export default function Closet() {
     const s = q.trim().toLowerCase()
     const stKey = Object.keys(t.statuses).find((k) => t.statuses[k] === status[0])
     const r = (items ?? []).filter((i) =>
-      (!cat[0] || i.category === cat[0]) && (!season[0] || i.seasons.includes(season[0])) && (!occ[0] || i.occasions.includes(occ[0])) &&
+      (!area[0] || areaOf(i.category) === area[0]) && (!jt[0] || i.sub === jt[0]) && (!cat[0] || i.category === cat[0]) && (!season[0] || i.seasons.includes(season[0])) && (!occ[0] || i.occasions.includes(occ[0])) &&
       (!stKey || i.status === stKey) && (!fav || i.fav) && (!tag[0] || i.tags.includes(tag[0])) &&
       (!stale || !i.lastWorn || Date.now() - i.lastWorn > 90 * DAY) && (!color || i.colors.includes(color)) &&
       (!s || [i.name, i.brand, ...i.tags, colorName(i.color)].join(' ').toLowerCase().includes(s)))
@@ -64,10 +69,10 @@ export default function Closet() {
       'Seltenst getragen': (a, b) => a.wornCount - b.wornCount, Name: (a, b) => a.name.localeCompare(b.name, 'de'),
     }
     return r.sort(by[sort[0] ?? 'Neueste'])
-  }, [items, q, cat, season, occ, status, fav, stale, color, sort, tag])
+  }, [items, q, cat, season, occ, status, fav, stale, color, sort, tag, area, jt])
   const colors = useMemo(() => [...new Set((items ?? []).map((i) => i.color))], [items])
   const tags = useMemo(() => [...new Set((items ?? []).flatMap((i) => i.tags))].filter((x) => x !== 'demo').sort(), [items])
-  const filtered = !!(q || cat[0] || season[0] || occ[0] || status[0] || fav || stale || color || tag[0])
+  const filtered = !!(q || area[0] || jt[0] || cat[0] || season[0] || occ[0] || status[0] || fav || stale || color || tag[0])
 
   async function addFiles(files: FileList | null) {
     if (!files?.length) return
@@ -75,18 +80,8 @@ export default function Closet() {
     for (const [n, f] of [...files].entries()) {
       setBusy(`Foto ${n + 1} von ${files.length} wird verarbeitet …`)
       try {
-        const p = await processPhoto(f, rmBg)
-        if (p.bgFailed) failed++
-        let extra: Partial<Item> = {}
-        if (aiImport && aiReady) {
-          setBusy(`Foto ${n + 1} von ${files.length}: KI analysiert …`)
-          try { extra = parseItemJson((await ask(ITEM_SYSTEM, [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await toJpegBase64(p.img, 512) } }, { type: 'text', text: 'Analysiere dieses Teil.' }] }], 400)).text) ?? {} } catch { aiFailed++ }
-        }
-        ids.push(await db.items.add({
-          name: 'Neues Teil', category: cat[0] ?? 'Oberteil', color: p.colors[0], colors: p.colors, pattern: 'uni',
-          seasons: [], occasions: [], fit: 'regular', condition: 'gut', tags: [], fav: false, status: 'clean', wornCount: 0,
-          img: p.img, thumb: p.thumb, createdAt: Date.now(), ...extra,
-        }))
+        const r = await addPhotoItem(f, { rmBg, ai: aiImport && aiReady, category: area[0] === 'Schuhe' ? 'Schuhe' : area[0] === 'Schmuck' ? 'Schmuck' : cat[0] })
+        ids.push(r.id); if (r.bgFailed) failed++; if (r.aiFailed) aiFailed++
       } catch (e) { setMsg('Ein Foto konnte nicht gespeichert werden (Speicher voll oder Bild defekt).'); console.error(e) }
     }
     setBusy(undefined); haptic(15)
@@ -111,6 +106,7 @@ export default function Closet() {
       {items && !!items.length && !filtered && !sel && <Hero items={items} />}
       {open && (
         <div className="card p-4 mb-5 space-y-3 pop">
+          <Link to="/scan" className="btn btn-accent w-full">◉ Auto-Scan (freihändig, mehrere Teile)</Link>
           <div className="grid grid-cols-2 gap-3">
             <button className="btn" onClick={() => camRef.current?.click()}>Kamera</button>
             <button className="btn" onClick={() => galRef.current?.click()}>Galerie (mehrere)</button>
@@ -125,7 +121,8 @@ export default function Closet() {
       {msg && <p role="alert" className="rounded-2xl bg-accent/15 p-3 text-sm mb-4" onClick={() => setMsg(undefined)}>{msg}</p>}
       <input className="field mb-3" type="search" placeholder="Suchen: Name, Marke, Farbe …" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Suche" />
       <div className="space-y-2 mb-4">
-        <Chips options={categories} value={cat} onChange={setCat} />
+        <Chips options={AREAS} value={area} onChange={(v) => { setArea(v); setCat([]); setJt([]) }} />
+        {area[0] === 'Schmuck' ? <Chips options={JEWEL_TYPES} value={jt} onChange={setJt} /> : area[0] !== 'Schuhe' && <Chips options={area[0] === 'Kleidung' ? categories.filter((c) => areaOf(c) === 'Kleidung') : categories} value={cat} onChange={setCat} />}
         {!!tags.length && <Chips options={tags} value={tag} onChange={setTag} />}
         <div className="flex gap-2"><button className="chip" aria-expanded={more} onClick={() => setMore(!more)}>Filter &amp; Sortierung {more ? '▴' : '▾'}</button><button className="chip" aria-pressed={fav} onClick={() => setFav(!fav)}>★ Favoriten</button></div>
         {more && <div className="space-y-2 pop">
@@ -143,7 +140,7 @@ export default function Closet() {
       {items && !items.length && <Empty text="Dein Schrank ist noch leer. Fotografiere dein erstes Teil oder lade den Demo-Schrank im Profil.">
         <button className="btn btn-primary" onClick={() => setOpen(true)}>Erstes Teil hinzufügen</button></Empty>}
       {!!items?.length && <p className="text-xs text-muted mb-3">{list.length} von {items.length} Teilen</p>}
-      {!!items?.length && !list.length && <Empty cat="Hose" text="Dazu passt nichts. Lockere die Filter."><button className="btn" onClick={() => { setQ(''); setCat([]); setSeason([]); setOcc([]); setStatus([]); setFav(false); setStale(false); setColor(undefined); setTag([]) }}>Filter zurücksetzen</button></Empty>}
+      {!!items?.length && !list.length && <Empty cat="Hose" text="Dazu passt nichts. Lockere die Filter."><button className="btn" onClick={() => { setQ(''); setArea([]); setJt([]); setCat([]); setSeason([]); setOcc([]); setStatus([]); setFav(false); setStale(false); setColor(undefined); setTag([]) }}>Filter zurücksetzen</button></Empty>}
       <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {list.map((i, k) => {
           const on = sel?.includes(i.id!)

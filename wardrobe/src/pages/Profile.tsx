@@ -14,7 +14,7 @@ import { Chips, Page, Section, Stat, Swatch, Thumb } from '../components/ui'
 const DAY = 864e5
 const TOOLS: [string, string, string][] = [
   ['/planer', 'Planer', 'Wetter, Packliste, Anlass'], ['/stylist', '✦ Stylist', 'Chat mit KI'], ['/kalender', 'Kalender', 'Streaks & Erfolge'],
-  ['/waesche', 'Wäsche', 'Sauber oder unterwegs'], ['/lookbook', 'Lookbook', 'Magazin, PDF, Abstimmung'], ['/kauf', 'Einkauf', 'Lücken, Wünsche, Verkauf'], ['/wissen', 'Wissen', 'Lexikon, Pflege, Quiz'],
+  ['/waesche', 'Wäsche', 'Sauber oder unterwegs'], ['/lookbook', 'Lookbook', 'Magazin, PDF, Abstimmung'], ['/kauf', 'Einkauf', 'Lücken, Wünsche, Verkauf'], ['/wissen', 'Wissen', 'Lexikon, Pflege, Quiz'], ['/saison', 'Saison', 'Ein- und auslagern'], ['/rueckblick', 'Rückblick', 'Monat & Jahr'], ['/scan', '◉ Auto-Scan', 'Teile freihändig scannen'],
 ]
 
 export default function Profile() {

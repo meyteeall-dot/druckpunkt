@@ -15,12 +15,25 @@ const SHAPES: Record<string, P> = {
   Accessoires: poly([[8, 44], [92, 44], [92, 56], [8, 56]]),
   Mütze: (x) => { x.beginPath(); x.arc(50, 60, 32, Math.PI, 0); x.lineTo(92, 66); x.lineTo(8, 66); x.closePath() },
 }
+
+// Schmuck wird gezeichnet (Linien/Füllungen statt Flächenform), je Typ.
+const JEWEL: Record<string, (x: CanvasRenderingContext2D, fill: CanvasGradient) => void> = {
+  Kette: (x, f) => { x.strokeStyle = f; x.lineWidth = 3; x.beginPath(); x.arc(50, 14, 40, 0.12 * Math.PI, 0.88 * Math.PI); x.stroke(); x.fillStyle = f; x.beginPath(); x.arc(50, 54, 3.2, 0, 7); x.fill() },
+  Anhänger: (x, f) => { x.strokeStyle = f; x.lineWidth = 2.4; x.beginPath(); x.arc(50, 22, 6, 0, 7); x.stroke(); x.fillStyle = f; x.beginPath(); x.moveTo(50, 36); x.bezierCurveTo(84, 48, 62, 82, 50, 84); x.bezierCurveTo(38, 82, 16, 48, 50, 36); x.fill() },
+  Ring: (x, f) => { x.strokeStyle = f; x.lineWidth = 9; x.beginPath(); x.arc(50, 60, 26, 0, 7); x.stroke(); x.fillStyle = '#e8f1ff'; x.beginPath(); x.moveTo(50, 22); x.lineTo(60, 32); x.lineTo(50, 40); x.lineTo(40, 32); x.fill() },
+  Ohrringe: (x, f) => { x.strokeStyle = f; x.lineWidth = 4; for (const cx of [30, 70]) { x.beginPath(); x.arc(cx, 46, 16, 0, 7); x.stroke() } },
+  Armband: (x, f) => { x.strokeStyle = f; x.lineWidth = 9; x.beginPath(); x.ellipse(50, 54, 36, 28, 0, 0, 7); x.stroke() },
+  Uhr: (x, f) => { x.fillStyle = f; x.fillRect(38, 6, 24, 88); x.fillStyle = '#fffdf8'; x.beginPath(); x.arc(50, 50, 20, 0, 7); x.fill(); x.strokeStyle = '#3a3d42'; x.lineWidth = 2.5; x.stroke(); x.beginPath(); x.moveTo(50, 50); x.lineTo(50, 36); x.moveTo(50, 50); x.lineTo(60, 54); x.stroke() },
+  Brosche: (x, f) => { x.fillStyle = f; x.beginPath(); for (let k = 0; k < 10; k++) { const a = (k * Math.PI) / 5 - Math.PI / 2, r = k % 2 ? 14 : 32; x.lineTo(50 + r * Math.cos(a), 50 + r * Math.sin(a)) } x.fill() },
+}
 export async function drawGarment(category: string, hex: string, canvasPx = 600): Promise<Blob> {
   const c = document.createElement('canvas'); c.width = c.height = canvasPx
   const x = c.getContext('2d')!; x.scale(canvasPx / 100, canvasPx / 100)
   const shape = SHAPES[category] ?? SHAPES.Accessoires
+  const jewel = JEWEL[category]
   const [h, s, l] = hexToHsl(hex)
   const g = x.createLinearGradient(0, 0, 100, 100); g.addColorStop(0, hslToHex([h, s, Math.min(0.95, l + 0.08)] as HSL)); g.addColorStop(1, hslToHex([h, s, Math.max(0.05, l - 0.08)] as HSL))
+  if (jewel) { jewel(x, g); return new Promise((res) => c.toBlob((b) => res(b!), 'image/png')) }
   x.fillStyle = g; x.strokeStyle = hslToHex([h, s, Math.max(0.04, l - 0.18)] as HSL); x.lineWidth = 1.2; x.lineJoin = 'round'
   shape(x); x.fill(); x.stroke()
   if (category === 'Tasche') { x.beginPath(); x.arc(50, 38, 16, Math.PI, 0); x.lineWidth = 2.5; x.stroke() }
@@ -61,6 +74,12 @@ const D: [string, string, string, string, string, string, number, number][] = [
   ['Senfgelber Schal', 'Accessoires', '#d4a21b', 'Acne', 'Winter,Herbst', 'Alltag', 45, 10],
   ['Graue Beanie', 'Mütze', '#3a3d42', 'Carhartt', 'Winter', 'Alltag,Sport', 25, 9],
 ]
+// [Name, Typ, Hex, Status, gehört zu (Index in dieser Liste)]
+const J: [string, string, string, Item['status'], number?][] = [
+  ['Goldkette fein', 'Kette', '#d4af37', 'broken'], ['Herz-Anhänger', 'Anhänger', '#d4af37', 'clean', 0], ['Silberkette 45 cm', 'Kette', '#c0c0c0', 'clean'],
+  ['Silberring schlicht', 'Ring', '#c0c0c0', 'clean'], ['Siegelring', 'Ring', '#d4af37', 'lost'], ['Creolen Gold', 'Ohrringe', '#d4af37', 'clean'],
+  ['Lederarmband', 'Armband', '#6b4528', 'clean'], ['Silberuhr', 'Uhr', '#c0c0c0', 'clean'],
+]
 export async function loadDemo() {
   const items: Item[] = []
   for (const [i, [name, category, hex, brand, seasons, occ, price, worn]] of D.entries()) {
@@ -73,6 +92,15 @@ export async function loadDemo() {
       img, thumb: await resize(img, 320, 'image/webp'), createdAt: Date.now() - i * 1000,
     })
   }
-  await db.items.bulkAdd(items)
+  const jewels: Item[] = []
+  for (const [k, [name, sub, hex, status]] of J.entries()) {
+    const img = await drawGarment(sub, hex)
+    jewels.push({ name, category: 'Schmuck', sub, color: hex, colors: [hex], pattern: 'uni', seasons: [], occasions: [], fit: 'regular', condition: 'gut', tags: ['demo'], fav: false, status, wornCount: 5 + k, notes: status === 'broken' ? 'Verschluss gerissen, Anhänger hing daran.' : status === 'lost' ? 'Seit dem Urlaub weg.' : undefined, img, thumb: await resize(img, 320, 'image/webp'), createdAt: Date.now() - (40 + k) * 1000 })
+  }
+  const ids = await db.items.bulkAdd([...items, ...jewels], { allKeys: true }) as number[]
+  for (const [k, row] of J.entries()) if (row[4] !== undefined) { // Paare wechselseitig verknüpfen
+    const [a, b] = [ids[items.length + k], ids[items.length + row[4]]]
+    await db.items.update(a, { pairedWith: [b] }); await db.items.update(b, { pairedWith: [a] })
+  }
   await setSetting('demo', true)
 }

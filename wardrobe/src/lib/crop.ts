@@ -29,3 +29,11 @@ export function squareAround(b: Box, pad = 0.07): Box {
   const side = Math.round(Math.max(b.w, b.h) * (1 + 2 * pad))
   return { x: Math.round(b.x + b.w / 2 - side / 2), y: Math.round(b.y + b.h / 2 - side / 2), w: side, h: side }
 }
+
+/** Grobe Bereichs-Erkennung aus Motivgröße und Form: sehr klein = Schmuck, breit und mittelgroß = Schuhe, sonst Kleidung. */
+export function guessArea(b: Box, W: number, H: number): 'Kleidung' | 'Schuhe' | 'Schmuck' {
+  const cover = (b.w * b.h) / (W * H), aspect = b.w / b.h
+  if (cover < 0.08) return 'Schmuck'
+  if (aspect > 1.25 && cover < 0.45) return 'Schuhe'
+  return 'Kleidung'
+}

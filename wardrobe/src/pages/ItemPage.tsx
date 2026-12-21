@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { t } from '../i18n/de'
+import { JEWEL_TYPES, t } from '../i18n/de'
 import { db, type Item } from '../lib/db'
 import { colorName } from '../lib/color'
 import { Chips, Page, Section, Swatch, Thumb } from '../components/ui'
@@ -15,6 +15,7 @@ export default function ItemPage() {
   const nav = useNavigate()
   const stored = useLiveQuery(() => db.items.get(id), [id])
   const outfits = useLiveQuery(() => db.outfits.filter((o) => o.layers.some((l) => l.itemId === id)).toArray(), [id])
+  const jewels = useLiveQuery(() => db.items.filter((i) => !i.deletedAt && i.category === 'Schmuck' && i.id !== id).toArray(), [id])
   const [it, setIt] = useState<Item>()
   const [msg, setMsg] = useState<string>()
   const categories = useCategories()
@@ -41,6 +42,12 @@ export default function ItemPage() {
       if (!p) return setMsg('Die KI-Antwort war nicht lesbar. Nichts wurde geändert.')
       await db.items.update(id, p); setIt({ ...it!, ...p }); setMsg(`Ausgefüllt: ${Object.keys(p).join(', ')} (${r.usage.input + r.usage.output} Tokens). Bitte kurz prüfen.`)
     } catch (e) { setMsg((e as Error).message) }
+  }
+  async function togglePair(o: Item) {
+    const has = it!.pairedWith?.includes(o.id!)
+    const mine = has ? it!.pairedWith!.filter((x) => x !== o.id) : [...(it!.pairedWith ?? []), o.id!]
+    const theirs = has ? (o.pairedWith ?? []).filter((x) => x !== id) : [...new Set([...(o.pairedWith ?? []), id])]
+    await db.items.update(id, { pairedWith: mine }); await db.items.update(o.id!, { pairedWith: theirs }); setIt({ ...it!, pairedWith: mine })
   }
   async function wear() {
     const patch = { wornCount: it!.wornCount + 1, lastWorn: Date.now() }
@@ -89,7 +96,27 @@ export default function ItemPage() {
       <Section title="Muster & Passform"><Chips options={t.patterns} value={[it.pattern]} onChange={(v) => v[0] && set('pattern', v[0])} /><div className="h-2" /><Chips options={t.fits} value={[it.fit]} onChange={(v) => v[0] && set('fit', v[0])} /></Section>
       <Section title="Jahreszeiten"><Chips multi options={t.seasons} value={it.seasons} onChange={(v) => set('seasons', v)} /></Section>
       <Section title="Anlässe"><Chips multi options={t.occasions} value={it.occasions} onChange={(v) => set('occasions', v)} /></Section>
-      <Section title="Status"><Chips options={Object.values(t.statuses)} value={[t.statuses[it.status]]} onChange={(v) => { const k = Object.keys(t.statuses).find((x) => t.statuses[x] === v[0]); if (k) set('status', k as Item['status']) }} /></Section>
+      <Section title="Status"><Chips options={Object.values(t.statuses)} value={[t.statuses[it.status]]} onChange={(v) => { const k = Object.keys(t.statuses).find((x) => t.statuses[x] === v[0]); if (k) { set('status', k as Item['status']); if (k === 'lent' && it.status !== 'lent') set('lentAt', Date.now()) } }} />
+        {it.status === 'lent' && <label className="block mt-3"><span className="label">Verliehen an</span><input className="field" value={it.lentTo ?? ''} onChange={(e) => set('lentTo', e.target.value)} placeholder="Name" /></label>}</Section>
+
+      {it.category === 'Schmuck' && <>
+        <Section title="Schmuck-Typ"><Chips options={JEWEL_TYPES} value={it.sub ? [it.sub] : []} onChange={(v) => set('sub', v[0])} /></Section>
+        <Section title="Gehört zusammen mit">
+          {(() => {
+            const pairs = (jewels ?? []).filter((j) => it.pairedWith?.includes(j.id!)); const other = it.sub === 'Anhänger' ? 'Kette' : it.sub === 'Kette' ? 'Anhänger' : undefined
+            const gone = pairs.filter((j) => j.status === 'broken' || j.status === 'lost')
+            const alt = other ? (jewels ?? []).filter((j) => j.status === 'clean' && j.sub === other && !it.pairedWith?.includes(j.id!)) : []
+            return (<>
+              <div className="flex flex-wrap gap-2 mb-2">{pairs.map((j) => <button key={j.id} className="chip" onClick={() => void togglePair(j)} aria-label={`Verbindung zu ${j.name} lösen`}>{j.name}{j.status !== 'clean' ? ` (${t.statuses[j.status]})` : ''} ×</button>)}{!pairs.length && <p className="text-sm text-muted">Nichts verknüpft. Ein Anhänger ohne Kette ist völlig in Ordnung.</p>}</div>
+              {(gone.length > 0 || (other && !pairs.length)) && !!alt.length && <>
+                <p className="text-sm mb-2">{gone.length ? `„${gone[0].name}“ ist ${t.statuses[gone[0].status].toLowerCase()}. Passt auch an:` : `Ohne ${other}. Passt an:`}</p>
+                <ul className="flex gap-2 overflow-x-auto noscroll">{alt.map((j) => <li key={j.id}><button className="card p-1 w-20" aria-label={`Mit ${j.name} verbinden`} onClick={() => void togglePair(j)}><Thumb blob={j.thumb} alt={j.name} className="w-full aspect-square" /><span className="text-[10px] block truncate">{j.name}</span></button></li>)}</ul></>}
+              <p className="label mt-4">Verknüpfen</p>
+              <ul className="flex gap-2 overflow-x-auto noscroll">{(jewels ?? []).filter((j) => !it.pairedWith?.includes(j.id!)).map((j) => <li key={j.id}><button className="card p-1 w-16" aria-label={`Mit ${j.name} verknüpfen`} onClick={() => void togglePair(j)}><Thumb blob={j.thumb} alt={j.name} className="w-full aspect-square" /></button></li>)}</ul>
+            </>)
+          })()}
+        </Section></>}
+      {(it.status === 'broken' || it.status === 'lost') && <button className="btn w-full mb-6" onClick={() => { void db.wishlist.add({ name: `Ersatz: ${it.name}`, category: it.category, color: it.color, priority: 2 }); toast('Ersatz auf der Wunschliste') }}>Ersatz auf die Wunschliste</button>}
 
       <Section title="Kauf & Pflege">
         <div className="grid grid-cols-2 gap-2">

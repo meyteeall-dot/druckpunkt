@@ -26,7 +26,7 @@ export interface Pack { items: Item[]; plan: Item[][] }
 /** Kapselgarderobe: wenige Teile, möglichst viele Kombinationen (Neutrale als Basis, Tops passend zu Hosen). */
 export function capsule(all: Item[], o: PackOpts): Pack {
   const season = o.temp === 'kalt' ? ['Winter', 'Herbst'] : o.temp === 'warm' ? ['Sommer', 'Frühling'] : ['Frühling', 'Herbst']
-  const ok = all.filter((i) => i.status === 'clean' && !i.deletedAt && (!i.seasons.length || i.seasons.some((s) => season.includes(s))) &&
+  const ok = all.filter((i) => i.status === 'clean' && !i.deletedAt && !i.tags.includes('Eingelagert') && (!i.seasons.length || i.seasons.some((s) => season.includes(s))) &&
     (!o.occasions.length || !i.occasions.length || i.occasions.some((x) => o.occasions.includes(x))))
   const of = (s: string) => ok.filter((i) => slotOf(i.category) === s)
   const rank = (a: Item[]) => [...a].sort((x, y) => Number(neutral(y.color)) - Number(neutral(x.color)) || y.wornCount - x.wornCount)
