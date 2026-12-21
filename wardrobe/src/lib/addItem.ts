@@ -12,7 +12,7 @@ export async function addPhotoItem(file: Blob, o: { rmBg: boolean; ai: boolean; 
   const id = await db.items.add({
     name: 'Neues Teil', color: p.colors[0], colors: p.colors, pattern: 'uni',
     seasons: [], occasions: [], fit: 'regular', condition: 'gut', fav: false, status: 'clean', wornCount: 0,
-    img: p.img, thumb: p.thumb, createdAt: Date.now(), ...extra,
+    img: p.img, thumb: p.thumb, orig: p.orig, createdAt: Date.now(), ...extra,
     category: o.category ?? extra.category ?? 'Oberteil', // gewählter Bereich schlägt die KI
     tags: Object.keys(extra).length ? ['KI-erkannt'] : [], // Kennzeichnung: bitte kurz prüfen
   })

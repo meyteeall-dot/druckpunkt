@@ -5,7 +5,7 @@ import { JEWEL_TYPES, t } from '../i18n/de'
 import { db, type Item } from '../lib/db'
 import { colorName } from '../lib/color'
 import { Chips, Page, Section, Swatch, Thumb } from '../components/ui'
-import { cutout, resize } from '../lib/image'
+import { cutout, processPhoto, resize } from '../lib/image'
 import { ask, ITEM_SYSTEM, parseItemJson, toJpegBase64 } from '../lib/ai'
 import { useCategories, useSetting } from '../lib/hooks'
 import { haptic, toast } from '../lib/toast'
@@ -32,7 +32,7 @@ export default function ItemPage() {
     const r = await cutout(it!.img, true)
     if (!r.ok) return setMsg('Das Freistellen hat nicht geklappt (Modell braucht beim ersten Mal Internet). Das Original bleibt erhalten.')
     const img = await resize(r.blob, 900, 'image/png'); const thumb = await resize(img, 320, 'image/webp')
-    await db.items.update(id, { img, thumb }); setIt({ ...it!, img, thumb }); setMsg(undefined)
+    await db.items.update(id, { img, thumb, orig: undefined }); setIt({ ...it!, img, thumb, orig: undefined }); setMsg(undefined)
   }
   async function aiFill() {
     setMsg('KI analysiert das Foto …')
@@ -72,6 +72,8 @@ export default function ItemPage() {
         ))}
       </div>
       <div className="flex gap-2 mb-6"><button className="btn btn-primary flex-1" onClick={wear}>Heute getragen</button><button className="btn" onClick={fixBg}>Neu freistellen</button></div>
+      <Link to={`/foto/${id}`} className="btn w-full mb-6">Foto bearbeiten: drehen, Farbe, Hintergrund</Link>
+      <Views id={id} />
       {key && consent && <button className="btn w-full mb-6" onClick={() => void aiFill()}>✦ Mit KI ausfüllen</button>}
 
       <Section title="Basis">
@@ -135,5 +137,24 @@ export default function ItemPage() {
       </Section>
       <div className="grid grid-cols-2 gap-2"><Link className="btn" to={`/kauf?item=${id}`}>Verkaufen …</Link><button className="btn text-red-600" onClick={trash}>Papierkorb</button></div>
     </Page>
+  )
+}
+
+const VIEW_LABELS = ['Offen', 'Zu', 'Rückseite', 'Detail', 'Getragen']
+/** Weitere Ansichten eines Teils (z. B. Weste offen und zu). */
+function Views({ id }: { id: number }) {
+  const views = useLiveQuery(() => db.views.where('itemId').equals(id).toArray(), [id]); const [label, setLabel] = useState(['Offen']); const [busy, setBusy] = useState(false)
+  async function add(f?: File) {
+    if (!f) return; setBusy(true)
+    try { const p = await processPhoto(f, true); await db.views.add({ itemId: id, label: label[0], img: p.img }); toast(p.bgFailed ? 'Gespeichert, Freistellen ging nicht (Internet?)' : 'Ansicht gespeichert') } catch { toast('Foto konnte nicht verarbeitet werden') }
+    setBusy(false)
+  }
+  return (
+    <Section title="Weitere Ansichten">
+      {!!views?.length && <ul className="flex gap-2 overflow-x-auto noscroll mb-3">{views.map((v) => <li key={v.id} className="shrink-0 w-40"><div className="card checker overflow-hidden"><Thumb blob={v.img} alt={v.label} className="w-full aspect-square p-2" /></div>
+        <div className="flex items-center justify-between text-xs mt-1"><span>{v.label}</span><button className="underline min-h-11 px-2" aria-label={`Ansicht ${v.label} löschen`} onClick={() => { const c = { ...v }; void db.views.delete(v.id!); toast('Ansicht gelöscht', () => void db.views.add(c)) }}>Löschen</button></div></li>)}</ul>}
+      <Chips options={VIEW_LABELS} value={label} onChange={(v) => v[0] && setLabel(v)} />
+      <label className="btn w-full mt-2 cursor-pointer">{busy ? 'Wird freigestellt …' : `+ Foto „${label[0]}“`}<input type="file" accept="image/*" capture="environment" hidden disabled={busy} onChange={(e) => void add(e.target.files?.[0])} /></label>
+    </Section>
   )
 }

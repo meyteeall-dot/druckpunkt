@@ -18,6 +18,7 @@ import Kauf from './pages/Kauf'
 import Scan from './pages/Scan'
 import Saison from './pages/Saison'
 import Paket from './pages/Paket'
+import FotoEditor from './pages/FotoEditor'
 import Rueckblick from './pages/Rueckblick'
 import Waesche from './pages/Waesche'
 import Kalender from './pages/Kalender'
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="/item/:id" element={<ItemPage />} />
             <Route path="/outfits" element={<Outfits />} />
             <Route path="/scan" element={<Scan />} />
+            <Route path="/foto/:id" element={<FotoEditor />} />
             <Route path="/paket" element={<Paket />} />
             <Route path="/saison" element={<Saison />} />
             <Route path="/rueckblick" element={<Rueckblick />} />

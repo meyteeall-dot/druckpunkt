@@ -9,7 +9,7 @@ export interface Item {
   tags: string[]; fav: boolean; status: Status; wornCount: number; lastWorn?: number
   lentTo?: string; lentAt?: number // Ausleih-Tracker
   pairedWith?: number[] // Schmuck: gehört zusammen (z. B. Anhänger ↔ Kette)
-  img: Blob; thumb: Blob; createdAt: number; deletedAt?: number
+  img: Blob; thumb: Blob; orig?: Blob /* Foto vor dem Freistellen, gleicher Ausschnitt (für Zurückholen) */; createdAt: number; deletedAt?: number
 }
 export interface Layer { itemId: number; x: number; y: number; s: number; r: number } // x,y in % (Mitte), s = Breite in % der Fläche
 export interface Outfit {
@@ -17,6 +17,7 @@ export interface Outfit {
   fav: boolean; notes?: string; layers: Layer[]; createdAt: number
 }
 export interface Wish { id?: number; name: string; category?: string; price?: number; link?: string; priority: number; color?: string; img?: Blob; brand?: string; parcel?: string; state?: 'keep' | 'maybe' | 'drop' }
+export interface View { id?: number; itemId: number; label: string; img: Blob }
 export interface Inspo { id?: number; img: Blob; colors: string[]; tags: string[]; board?: string; createdAt: number }
 export interface SavedPalette { id?: number; name: string; colors: string[] }
 export interface Setting { key: string; value: unknown }
@@ -29,6 +30,7 @@ class WardrobeDB extends Dexie {
   inspirations!: Table<Inspo, number>
   palettes!: Table<SavedPalette, number>
   settings!: Table<Setting, string>
+  views!: Table<View, number>
   constructor() {
     super('wardrobe')
     this.version(1).stores({
@@ -40,6 +42,7 @@ class WardrobeDB extends Dexie {
       palettes: '++id',
       settings: 'key',
     })
+    this.version(2).stores({ views: '++id, itemId' })
   }
 }
 export const db = new WardrobeDB()
@@ -56,7 +59,7 @@ export async function purgeTrash() {
 /** Gesamte Daten als JSON (Blobs als Data-URL). */
 const b2d = (b: Blob) => new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsDataURL(b) })
 const d2b = async (u: string) => (await fetch(u)).blob()
-const BLOBS = ['img', 'thumb']
+const BLOBS = ['img', 'thumb', 'orig']
 export async function exportAll(): Promise<Blob> {
   const out: Record<string, unknown[]> = {}
   for (const tbl of db.tables) {

@@ -23,7 +23,7 @@ export default function Profile() {
   const [name, setName] = useSetting('name', ''); const [theme, setTheme] = useSetting('theme', 'light'); const [fs, setFs] = useSetting('fontSize', 16)
   const [styles] = useSetting<string[]>('styles', []); const [last] = useSetting<number>('lastBackup', 0)
   const [key, setKey] = useSetting('apiKey', ''); const [consent, setConsent] = useSetting('aiConsent', false); const [model, setModel] = useSetting('aiModel', MODELS[0])
-  const [cats, setCats] = useSetting<string[]>('categories', [...t.categories]); const [haptics, setHaptics] = useSetting('haptics', true); const [badges, setBadges] = useSetting('badges', true)
+  const [cats, setCats] = useSetting<string[]>('categories', [...t.categories]); const [haptics, setHaptics] = useSetting('haptics', true); const [badges, setBadges] = useSetting('badges', true); const [bgHigh, setBgHigh] = useSetting('bgHigh', true)
   const doll = useLiveQuery(async () => (await db.settings.get('doll'))?.value as Blob | undefined, [])
   const [msg, setMsg] = useState<string>(); const [newCat, setNewCat] = useState(''); const file = useRef<HTMLInputElement>(null); const dollIn = useRef<HTMLInputElement>(null)
 
@@ -76,6 +76,7 @@ export default function Profile() {
         <label className="block mt-3"><span className="label">Name</span><input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <p className="text-sm text-muted mt-2">Stile: {styles.join(', ') || '–'}</p>
         <label className="flex items-center gap-3 text-sm mt-3"><input type="checkbox" className="size-5 accent-[var(--accent)]" checked={haptics} onChange={(e) => setHaptics(e.target.checked)} />Haptisches Feedback (Vibration)</label>
+        <label className="flex items-center gap-3 text-sm mt-3"><input type="checkbox" className="size-5 accent-[var(--accent)]" checked={bgHigh} onChange={(e) => setBgHigh(e.target.checked)} />Freistellen in hoher Qualität (einmalig ca. 170 MB Download)</label>
         <label className="flex items-center gap-3 text-sm mt-1 min-h-11"><input type="checkbox" className="size-5 accent-[var(--accent)]" checked={badges} onChange={(e) => setBadges(e.target.checked)} />Erfolge und Streaks anzeigen</label>
       </Section>
 
