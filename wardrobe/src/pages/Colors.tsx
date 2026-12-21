@@ -36,7 +36,7 @@ export default function Colors() {
   const cr = contrastRatio(fg, bg)
 
   return (
-    <Page title="Farben">
+    <Page title="Farben" eyebrow="Farbwelt">
       <Section title="Farbkreis-Tool">
         <div className="flex items-center gap-3 mb-3">
           <input type="color" aria-label="Basisfarbe" value={base} onChange={(e) => setBase(e.target.value)} className="size-14 rounded-full border-0 p-0 bg-transparent" />
@@ -71,7 +71,7 @@ export default function Colors() {
       <Section title="Farbtyp-Check">
         {COLOR_QUIZ.map((q, qi) => <div key={q.q} className="mb-3"><p className="text-sm mb-1">{q.q}</p><div className="flex flex-wrap gap-2">{q.a.map(([a], ai) => <button key={a} className="chip" aria-pressed={answers[qi] === ai} onClick={() => setAnswers({ ...answers, [qi]: ai })}>{a}</button>)}</div></div>)}
         {answered && (() => { const u = UNDERTONES[result]; return (
-          <div className="rounded-2xl bg-card border border-line p-4 pop"><p className="font-display text-xl">{u.title}</p><p className="text-sm text-muted mb-2">{u.note}</p>
+          <div className="card p-4 pop"><p className="display text-xl">{u.title}</p><p className="text-sm text-muted mb-2">{u.note}</p>
             <div className="flex gap-2 mb-2">{u.good.map((c) => <Swatch key={c} hex={c} size={32} />)}</div><p className="text-xs text-muted mb-1">Eher meiden:</p><div className="flex gap-2 mb-3">{u.avoid.map((c) => <Swatch key={c} hex={c} size={26} />)}</div>
             <p className="text-xs text-muted mb-2">Eine Orientierung, kein Gesetz: Trag, was dir gefällt.</p>
             <button className="btn" onClick={() => setTone(result)}>{tone === result ? '✓ Im Profil gespeichert' : 'Im Profil speichern'}</button></div>) })()}

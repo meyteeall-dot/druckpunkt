@@ -14,7 +14,7 @@ export interface Outfit {
   id?: number; name: string; occasion?: string; season?: string; mood?: string; tags: string[]
   fav: boolean; notes?: string; layers: Layer[]; createdAt: number
 }
-export interface Wish { id?: number; name: string; price?: number; link?: string; priority: number; color?: string; img?: Blob }
+export interface Wish { id?: number; name: string; category?: string; price?: number; link?: string; priority: number; color?: string; img?: Blob }
 export interface Inspo { id?: number; img: Blob; colors: string[]; tags: string[]; board?: string; createdAt: number }
 export interface SavedPalette { id?: number; name: string; colors: string[] }
 export interface Setting { key: string; value: unknown }
@@ -58,8 +58,8 @@ const BLOBS = ['img', 'thumb']
 export async function exportAll(): Promise<Blob> {
   const out: Record<string, unknown[]> = {}
   for (const tbl of db.tables) {
-    // Der API-Key gehört nie in eine Sicherungsdatei.
-    const rows = (await tbl.toArray()).filter((r) => !(tbl.name === 'settings' && r.key === 'apiKey'))
+    // Der API-Key gehört nie in eine Sicherungsdatei; das Puppenfoto (Blob) wird nicht mitgesichert.
+    const rows = (await tbl.toArray()).filter((r) => !(tbl.name === 'settings' && ['apiKey', 'doll'].includes(r.key)))
     out[tbl.name] = await Promise.all(rows.map(async (row) => {
       for (const k of BLOBS) if (row[k] instanceof Blob) row[k] = { __blob: await b2d(row[k]) }
       return row
@@ -73,8 +73,8 @@ export async function importAll(file: File) {
   for (const tbl of db.tables) {
     const rows = j.data[tbl.name] ?? []
     for (const row of rows) for (const k of BLOBS) if (row[k]?.__blob) row[k] = await d2b(row[k].__blob)
-    const keep = tbl.name === 'settings' ? await tbl.get('apiKey') : undefined
-    await tbl.clear(); await tbl.bulkAdd(rows); if (keep) await tbl.put(keep)
+    const keep = tbl.name === 'settings' ? await Promise.all([tbl.get('apiKey'), tbl.get('doll')]) : []
+    await tbl.clear(); await tbl.bulkAdd(rows); for (const k of keep) if (k) await tbl.put(k)
   }
   await setSetting('lastBackup', Date.now())
 }

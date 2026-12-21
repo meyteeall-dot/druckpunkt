@@ -40,7 +40,7 @@ function Weather() {
     <PlaceBox w={w} />
     {w.place && <p className="text-sm text-muted mb-3">{w.place.name}</p>}
     {w.days && <ul className="flex gap-2 overflow-x-auto noscroll -mx-4 px-4 mb-4">{w.days.slice(0, 7).map((x, i) => (
-      <li key={x.date}><button aria-pressed={sel === i} onClick={() => setSel(i)} className="chip flex-col py-2 h-auto"><span className="text-xs">{wd(x.date)}</span><span className="font-display text-lg">{Math.round(x.tmax)}°</span><span className="text-[10px] opacity-70">{x.rain} %</span></button></li>))}</ul>}
+      <li key={x.date}><button aria-pressed={sel === i} onClick={() => setSel(i)} className="chip flex-col py-2 h-auto"><span className="text-xs">{wd(x.date)}</span><span className="display text-lg">{Math.round(x.tmax)}°</span><span className="text-[10px] opacity-70">{x.rain} %</span></button></li>))}</ul>}
     {d && <><p className="text-sm mb-3">{wxTip(d)}</p><OutfitView layers={layers} items={map} />
       <p className="text-xs text-muted mt-2">{layers.length ? `Farbscore ${outfitScore(layers, map).score}` : 'Kein passendes Outfit im Schrank gefunden.'}</p>
       <div className="grid grid-cols-2 gap-2 mt-3"><button className="btn" onClick={() => setLayers(randomOutfit(items ?? [], wxFilter(d)))}>Anderer Vorschlag</button><button className="btn btn-primary" disabled={!layers.length} onClick={() => void open()}>Im Builder öffnen</button></div></>}
@@ -83,7 +83,7 @@ function Event() {
   return (<>
     <Chips options={EVENTS.map((x) => x.name)} value={ev} onChange={setEv} />
     {e && <div className="mt-4 pop">
-      <p className="font-display text-xl">{e.code}</p>
+      <p className="display text-xl">{e.code}</p>
       <p className="text-sm mt-2"><b>Gut:</b> {e.dos}</p><p className="text-sm mb-4"><b>Besser nicht:</b> {e.donts}</p>
       <OutfitView layers={layers} items={map} />
       {!layers.length && <p className="text-xs text-muted mt-2">Im Schrank ist nichts für „{e.occasion}“ markiert. Ergänze Anlässe an deinen Teilen.</p>}
@@ -95,7 +95,7 @@ function Event() {
 export default function Planer() {
   const [tab, setTab] = useState(['Wetter']); const nav = useNavigate()
   return (
-    <Page title="Planer" action={<button className="btn" onClick={() => nav('/outfits')}>Zurück</button>}>
+    <Page title="Planer" eyebrow="Wetter · Reise · Anlass" action={<button className="btn" onClick={() => nav('/outfits')}>Zurück</button>}>
       <Chips options={['Wetter', 'Packliste', 'Anlass']} value={tab} onChange={(v) => v[0] && setTab(v)} /><div className="h-4" />
       {tab[0] === 'Wetter' ? <Weather /> : tab[0] === 'Packliste' ? <Pack /> : <Event />}
     </Page>

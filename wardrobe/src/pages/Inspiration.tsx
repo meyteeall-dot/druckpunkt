@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { t } from '../i18n/de'
 import { db, type Inspo } from '../lib/db'
-import { useItems } from '../lib/hooks'
+import { useAiReady, useItems } from '../lib/hooks'
+import { ask, parseOutfitIds, toJpegBase64, wardrobeText } from '../lib/ai'
+import { toast } from '../lib/toast'
+import { useNavigate } from 'react-router-dom'
+import { withItem } from '../lib/outfit'
+import type { Layer } from '../lib/db'
 import { extractColors, resize, useBlobUrl } from '../lib/image'
 import { colorDistance, colorName } from '../lib/color'
 import { slotOf, type Slot } from '../lib/outfit'
-import { Chips, Page, Section, Swatch, Thumb } from '../components/ui'
+import { Chips, Empty, Page, Section, Swatch, Thumb } from '../components/ui'
 
 const REBUILD: Slot[] = ['Oberteil', 'Unten', 'Jacke', 'Schuhe']
 
@@ -35,16 +40,40 @@ function Rebuild({ inspo }: { inspo: Inspo }) {
   )
 }
 
+function AiTools({ inspo }: { inspo: Inspo }) {
+  const items = useItems(); const nav = useNavigate(); const [busy, setBusy] = useState<string>(); const [txt, setTxt] = useState<string>()
+  const img = async () => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: await toJpegBase64(inspo.img, 768) } })
+  async function tags() {
+    setBusy('a')
+    try {
+      const r = await ask(`Du analysierst ein Outfit-Foto. Antworte NUR mit JSON: {"styles": bis zu 3 aus [${t.styles.join(', ')}], "beschreibung": ein Satz auf Deutsch}`, [{ role: 'user', content: [await img(), { type: 'text', text: 'Analysiere den Stil.' }] }], 250)
+      const j = JSON.parse(r.text.match(/\{[\s\S]*\}/)?.[0] ?? '{}'); const st = (Array.isArray(j.styles) ? j.styles : []).filter((x: string) => (t.styles as readonly string[]).includes(x))
+      if (st.length) await db.inspirations.update(inspo.id!, { tags: [...new Set([...inspo.tags, ...st])] }); setTxt(String(j.beschreibung ?? '') || undefined)
+    } catch (e) { toast((e as Error).message) } finally { setBusy(undefined) }
+  }
+  async function rebuild() {
+    setBusy('b'); const map = new Map((items ?? []).map((i) => [i.id!, i]))
+    try {
+      const r = await ask(`Du baust ein Outfit auf einem Foto aus dem Schrank der Person nach. Schrank (id|Name|Kategorie|Hex|Jahreszeiten|Anlässe):\n${wardrobeText(items ?? [])}\n\nWähle die ähnlichsten Teile (höchstens eins je Kategorie). Erkläre auf Deutsch in 2 Sätzen, was passt und was fehlt. Schließe mit einer eigenen Zeile "OUTFIT: id,id,id".`, [{ role: 'user', content: [await img(), { type: 'text', text: 'Baue diesen Look mit meinem Schrank nach.' }] }], 500)
+      const ids = parseOutfitIds(r.text, new Set(map.keys())); let L: Layer[] = []; for (const id of ids) L = withItem(L, map.get(id)!, map)
+      setTxt(r.text.replace(/^\s*OUTFIT:.*$/m, '').trim())
+      if (L.length) { const nid = await db.outfits.add({ name: 'Nachgebaut', tags: ['Inspiration', 'KI'], fav: false, layers: L, createdAt: Date.now() }); toast('Outfit angelegt', () => void db.outfits.delete(nid)); nav(`/outfit/${nid}`) }
+    } catch (e) { toast((e as Error).message) } finally { setBusy(undefined) }
+  }
+  return (<div className="mt-3 space-y-2"><div className="grid grid-cols-2 gap-2"><button className="btn" disabled={!!busy} onClick={() => void tags()}>{busy === 'a' ? '…' : '✦ Stil erkennen'}</button><button className="btn" disabled={!!busy} onClick={() => void rebuild()}>{busy === 'b' ? '…' : '✦ KI-Nachbau'}</button></div>{txt && <p className="text-sm card p-3 pop">{txt}</p>}</div>)
+}
+
 function Card({ x, open, onOpen }: { x: Inspo; open: boolean; onOpen: () => void }) {
-  const u = useBlobUrl(x.img)
+  const u = useBlobUrl(x.img); const aiReady = useAiReady()
   return (
     <li className={open ? 'col-span-2' : ''}>
-      <button className="block w-full text-left" onClick={onOpen} aria-expanded={open}><img src={u} alt={`Inspiration mit ${x.colors.slice(0, 2).map(colorName).join(' und ')}`} className="w-full rounded-2xl border border-line object-cover aspect-[3/4]" /></button>
+      <button className="block w-full text-left" onClick={onOpen} aria-expanded={open}><img src={u} alt={`Inspiration mit ${x.colors.slice(0, 2).map(colorName).join(' und ')}`} className="w-full rounded-3xl border border-line object-cover aspect-[3/4] card" /></button>
       {open && <div className="pop mt-2">
         <div className="flex gap-2 items-center">{x.colors.map((c) => <Swatch key={c} hex={c} size={30} label={colorName(c)} />)}<span className="text-xs text-muted">Die Palette dieses Looks</span></div>
         <div className="mt-2"><Chips multi options={t.styles} value={x.tags} onChange={(tags) => db.inspirations.update(x.id!, { tags })} /></div>
         <Rebuild inspo={x} />
-        <button className="btn w-full mt-3 text-red-600" onClick={() => confirm('Inspiration löschen?') && db.inspirations.delete(x.id!)}>Löschen</button>
+        {aiReady && <AiTools inspo={x} />}
+        <button className="btn w-full mt-3 text-red-600" onClick={() => { const copy = x; void db.inspirations.delete(x.id!); toast('Inspiration gelöscht', () => void db.inspirations.put(copy)) }}>Löschen</button>
       </div>}
     </li>
   )
@@ -69,12 +98,12 @@ export default function Inspiration() {
   const total = counts.reduce((a, [, n]) => a + n, 0)
 
   return (
-    <Page title="Inspiration" action={<button className="btn btn-primary" onClick={() => ref.current?.click()}>+ Bild</button>}>
+    <Page title="Inspiration" eyebrow="Looks sammeln" action={<button className="btn btn-primary" onClick={() => ref.current?.click()}>+ Bild</button>}>
       <input ref={ref} type="file" accept="image/*" multiple hidden onChange={(e) => { void add(e.target.files ?? []); e.target.value = '' }} />
       <p className="text-sm text-muted mb-4">Lade Screenshots hoch oder füge sie aus der Zwischenablage ein. Tippe ein Bild an, um es mit deinem Schrank nachzubauen.</p>
       {msg && <p role="alert" className="rounded-xl bg-accent/15 p-3 text-sm mb-3">{msg}</p>}
       {total > 0 && <Section title="Dein Stil-Profil">{counts.map(([s, n]) => <div key={s} className="flex items-center gap-2 text-sm mb-1"><span className="w-28">{s}</span><div className="h-3 rounded-full bg-accent" style={{ width: `${(n / total) * 60}%` }} /><span className="text-xs text-muted">{Math.round((n / total) * 100)} %</span></div>)}</Section>}
-      {list && !list.length && <p className="text-center text-muted py-16">Noch keine Inspirationen.</p>}
+      {list && !list.length && <Empty cat="Jacke" text="Noch keine Inspirationen. Lade Screenshots hoch oder füge sie aus der Zwischenablage ein." />}
       <ul className="grid grid-cols-2 gap-3">{(list ?? []).map((x) => <Card key={x.id} x={x} open={open === x.id} onOpen={() => setOpen(open === x.id ? undefined : x.id)} />)}</ul>
     </Page>
   )

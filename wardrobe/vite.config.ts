@@ -11,7 +11,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'], globIgnores: ['**/ort*'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'], globIgnores: ['**/ort*'] },
       manifest: {
         name: 'Wardrobe',
         short_name: 'Wardrobe',

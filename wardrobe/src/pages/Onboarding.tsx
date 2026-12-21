@@ -22,8 +22,8 @@ export default function Onboarding() {
   }
   return (
     <main className="min-h-dvh px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8 max-w-md mx-auto flex flex-col pop">
-      <p className="label">{step + 1} / 3</p>
-      <h1 className="h1 mb-8">{step === 0 ? t.onboarding.title : step === 1 ? t.onboarding.style : t.onboarding.tone}</h1>
+      <p className="label !text-accent">Wardrobe · {step + 1} / 3</p>
+      <h1 className="h1 mb-8 text-[3rem]">{step === 0 ? t.onboarding.title : step === 1 ? t.onboarding.style : t.onboarding.tone}</h1>
       <div className="flex-1 space-y-6">
         {step === 0 && <label><span className="label">{t.onboarding.name}</span><input className="field" value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" /></label>}
         {step === 1 && <div className="flex flex-wrap gap-2">{t.styles.map((s) => <button key={s} className="chip" aria-pressed={styles.includes(s)} onClick={() => setStyles(styles.includes(s) ? styles.filter((x) => x !== s) : [...styles, s])}>{s}</button>)}</div>}

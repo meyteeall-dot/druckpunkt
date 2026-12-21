@@ -26,8 +26,20 @@ npm run build && npm run preview
 ## Struktur
 `src/lib` (color, outfit, db, image, demo) · `src/pages` (5 Tabs + Item + Builder) · `src/components` · `src/i18n`
 
-## Stand
-Fertig: Phase 1–4 (Schrank, Outfit-Builder, Farbwelt), Kalender-Woche, Statistik, Inspiration inkl. Nachbauen/Wunschliste.
-Planer (`/planer`): Wetter (Open-Meteo, Ort oder Standort nach Erlaubnis) mit Outfit-Vorschlag, Packliste/Kapselgarderobe mit Tagesplan, Anlass-Planer mit Dresscodes.
-KI (optional, Phase 8): eigener Anthropic-Key unter Profil → KI. Foto-Analyse am Teil, Stylist-Chat (`/stylist`) mit Schrankbezug und „Im Builder öffnen“, Foto-Feedback, Token-Anzeige. Der Key liegt nur lokal in IndexedDB und ist nicht in der Sicherung. Der Browser ruft die API direkt auf (Header `anthropic-dangerous-direct-browser-access`), daher: nur den eigenen Key verwenden, nie eine öffentlich gehostete Instanz mit fremdem Key.
-Offen: Morgen-Benachrichtigung (als PWA nicht zuverlässig), Wäsche-Tracker-Ansicht, Lookbook/PDF, Mode-Lexikon, virtuelle Anprobe, Sammlungen (derzeit über Tags), Kategorien-Verwaltung, Pinch-Gesten im Builder (derzeit Regler).
+## Funktionen
+- **Schrank:** Foto per Kamera/Galerie (mehrfach), automatische Hintergrundentfernung und Farberkennung, Suche, Filter, Sortierung, Sammlungen (Tags), Mehrfachauswahl, Status (Wäsche, Reparatur, verliehen), Papierkorb 30 Tage, Rückgängig-Toasts.
+- **Outfits:** Collage mit Drag, Pinch und Drehen, Schnell-Modus, Live-Farbscore, Würfeln, „Vervollständige mein Outfit“, virtuelle Puppe, Export 1:1 / 9:16, Duplizieren.
+- **Farben:** Farbkreis mit sechs Harmonien, Schrank-Analyse, Kombinier-Hilfe, Farbtyp-Check, Psychologie, Trendfarben, Kontrast- und Farbenblind-Prüfung.
+- **Planung:** Wetter (Open-Meteo), Packliste/Kapselgarderobe, Anlass-Planer, Monatskalender mit Streak und Erfolgen, Wäsche-Tracker.
+- **Einkauf:** Lücken-Analyse mit Kombinationszähler, Wunschliste (passt zu / schon ähnlich), Kapsel-Challenge, Nachhaltigkeits-Score, Verkaufshelfer (Text, Preisvorschlag, Bild).
+- **Inspiration & Lookbook:** Screenshots/Zwischenablage, Palette, Nachbauen aus dem eigenen Schrank, Stil-Profil, Lookbook (Magazin, Slideshow, PDF), Abstimmungsbild.
+- **Wissen (offline):** Lexikon, Pflege (Waschsymbole, Flecken, Lagerung), Proportions-Lernkarten, Stil-Quiz, tägliche Challenge.
+- **KI (optional, eigener Key):** Foto-Analyse (auch beim Massen-Import), Stylist-Chat, Look aus Text, Outfit-Bewertung, Foto-Feedback, KI-Nachbau und Stil-Erkennung für Inspirationen, Kaufberatung, Verkaufstext, Pflegefragen. Key und Puppenfoto sind nicht in der Sicherung.
+
+## Bewusst nicht enthalten
+- **Morgen-Benachrichtigung:** Web-Apps können sie nicht zuverlässig zustellen.
+- **Pull-to-Refresh:** unnötig, alle Listen aktualisieren sich live.
+- **Kein ZIP-Export:** Die Sicherung ist eine JSON-Datei (Fotos als Data-URL), sie braucht keine zusätzliche Bibliothek.
+
+## Qualität
+`npm test` (27 Tests: Farblogik, Outfit-Logik, Planer, Einkauf, Streaks, KI-Auswertung). Gemessen mit 510 Teilen: Start 0,4 s, Suche 75 ms, Kombinationszähler 0,2 s, Offline-Start funktioniert.

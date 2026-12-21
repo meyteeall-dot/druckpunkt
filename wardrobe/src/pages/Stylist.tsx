@@ -48,7 +48,7 @@ export default function Stylist() {
     const body = l.text.replace(/^\s*OUTFIT:.*$/m, '').trim()
     const named = l.role === 'assistant' ? [...map.values()].filter((i) => body.toLowerCase().includes(i.name.toLowerCase())) : []
     return (
-      <div className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap ${l.role === 'user' ? 'ml-auto bg-fg text-bg' : 'bg-card border border-line'}`}>
+      <div className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap ${l.role === 'user' ? 'ml-auto bg-fg text-bg' : 'card'}`}>
         {l.image && <img src={l.image} alt="Dein Foto" className="rounded-xl mb-2 max-h-48" />}
         {body}
         {!!named.length && <div className="flex gap-2 mt-3 flex-wrap">{named.slice(0, 6).map((i) => <Link key={i.id} to={`/item/${i.id}`} aria-label={i.name}><Thumb blob={i.thumb} alt={i.name} className="size-14 rounded-xl border border-line bg-bg p-0.5" /></Link>)}</div>}
@@ -59,7 +59,7 @@ export default function Stylist() {
   }
 
   return (
-    <Page title="Stylist" action={<button className="btn" onClick={() => nav('/outfits')}>Zurück</button>}>
+    <Page title="Stylist" eyebrow="✦ KI" action={<button className="btn" onClick={() => nav('/outfits')}>Zurück</button>}>
       {!ready ? (
         <div className="rounded-2xl border border-line bg-card p-5 text-sm space-y-3">
           <p>Der Stylist braucht deinen eigenen Anthropic-API-Key und deine Zustimmung. Alles andere in der App läuft auch ohne.</p>

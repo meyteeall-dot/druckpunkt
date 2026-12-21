@@ -1,5 +1,5 @@
 import { db, setSetting, type Item } from './db'
-import { colorName, hexToHsl, hslToHex, type HSL } from './color'
+import { hexToHsl, hslToHex, type HSL } from './color'
 import { extractColors, resize } from './image'
 
 type P = (x: CanvasRenderingContext2D) => void
@@ -68,7 +68,7 @@ export async function loadDemo() {
     const colors = await extractColors(img, 2)
     items.push({
       name, category, brand, color: hex, colors: [hex, ...colors.filter((c) => c !== hex).slice(0, 1)], pattern: 'uni',
-      seasons: seasons.split(','), occasions: occ.split(','), fit: 'regular', price, condition: 'gut', tags: ['demo', colorName(hex)],
+      seasons: seasons.split(','), occasions: occ.split(','), fit: 'regular', price, condition: 'gut', tags: ['demo'],
       fav: i % 9 === 0, status: 'clean', wornCount: worn, lastWorn: worn ? Date.now() - (i % 12) * 7 * 864e5 : undefined,
       img, thumb: await resize(img, 320, 'image/webp'), createdAt: Date.now() - i * 1000,
     })

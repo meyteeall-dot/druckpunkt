@@ -7,7 +7,8 @@ import { colorName } from '../lib/color'
 import { Chips, Page, Section, Swatch, Thumb } from '../components/ui'
 import { removeBg, resize } from '../lib/image'
 import { ask, ITEM_SYSTEM, parseItemJson, toJpegBase64 } from '../lib/ai'
-import { useSetting } from '../lib/hooks'
+import { useCategories, useSetting } from '../lib/hooks'
+import { haptic, toast } from '../lib/toast'
 
 export default function ItemPage() {
   const id = Number(useParams().id)
@@ -16,6 +17,7 @@ export default function ItemPage() {
   const outfits = useLiveQuery(() => db.outfits.filter((o) => o.layers.some((l) => l.itemId === id)).toArray(), [id])
   const [it, setIt] = useState<Item>()
   const [msg, setMsg] = useState<string>()
+  const categories = useCategories()
   const [key] = useSetting('apiKey', ''); const [consent] = useSetting('aiConsent', false)
   useEffect(() => { if (stored && !it) setIt(stored) }, [stored, it])
   if (!it) return <Page title="…"><p className="text-muted">Lädt …</p></Page>
@@ -42,23 +44,24 @@ export default function ItemPage() {
   }
   async function wear() {
     const patch = { wornCount: it!.wornCount + 1, lastWorn: Date.now() }
-    await db.items.update(id, patch); setIt({ ...it!, ...patch })
+    await db.items.update(id, patch); setIt({ ...it!, ...patch }); haptic(15)
+    toast(`Eingetragen: ${it!.name} (${patch.wornCount}×)`, () => { const back = { wornCount: it!.wornCount, lastWorn: it!.lastWorn }; void db.items.update(id, back); setIt((x) => x && { ...x, ...back }) })
   }
   async function trash() {
-    if (!confirm('In den Papierkorb legen? Du kannst es 30 Tage lang wiederherstellen (Profil).')) return
     await db.items.update(id, { deletedAt: Date.now() }); nav('/')
+    toast(`„${it!.name}“ im Papierkorb (30 Tage)`, () => void db.items.update(id, { deletedAt: undefined }))
   }
 
   return (
-    <Page title={it.name} action={<button className="btn" onClick={() => nav(-1)}>Zurück</button>}>
-      <div className="rounded-3xl bg-card border border-line checker relative mb-4">
+    <Page title={it.name} eyebrow={`${it.category}${it.brand ? ' · ' + it.brand : ''}`} action={<button className="btn" onClick={() => nav(-1)}>Zurück</button>}>
+      <div className="card checker relative mb-4 overflow-hidden">
         <Thumb blob={it.img} alt={`${it.name}, ${colorName(it.color)}`} className="w-full aspect-square p-6" />
         <button aria-label={it.fav ? 'Favorit entfernen' : 'Als Favorit markieren'} aria-pressed={it.fav} onClick={() => set('fav', !it.fav)} className="absolute top-2 right-2 size-11 text-2xl text-accent">{it.fav ? '★' : '☆'}</button>
       </div>
       {msg && <p role="status" className="rounded-xl bg-accent/15 p-3 text-sm mb-4">{msg}</p>}
       <div className="grid grid-cols-3 gap-2 text-center mb-6">
         {[[it.wornCount, 'mal getragen'], [cpw ? `${cpw} €` : '–', 'pro Tragen'], [it.lastWorn ? new Date(it.lastWorn).toLocaleDateString('de') : '–', 'zuletzt']].map(([v, l]) => (
-          <div key={l as string} className="rounded-2xl border border-line bg-card py-3"><p className="font-display text-xl">{v}</p><p className="text-[11px] text-muted">{l}</p></div>
+          <div key={l as string} className="card py-3"><p className="display text-xl">{v}</p><p className="text-[11px] text-muted">{l}</p></div>
         ))}
       </div>
       <div className="flex gap-2 mb-6"><button className="btn btn-primary flex-1" onClick={wear}>Heute getragen</button><button className="btn" onClick={fixBg}>Hintergrund neu</button></div>
@@ -66,7 +69,7 @@ export default function ItemPage() {
 
       <Section title="Basis">
         <input className="field mb-2" aria-label="Name" value={it.name} onChange={(e) => set('name', e.target.value)} />
-        <Chips options={t.categories} value={[it.category]} onChange={(v) => v[0] && set('category', v[0])} />
+        <Chips options={categories} value={[it.category]} onChange={(v) => v[0] && set('category', v[0])} />
         <div className="grid grid-cols-2 gap-2 mt-3">
           <label><span className="label">Marke</span><input className="field" value={it.brand ?? ''} onChange={(e) => set('brand', e.target.value)} /></label>
           <label><span className="label">Größe</span><input className="field" value={it.size ?? ''} onChange={(e) => set('size', e.target.value)} /></label>
@@ -103,7 +106,7 @@ export default function ItemPage() {
       <Section title="In Outfits">
         {outfits?.length ? <ul className="flex flex-wrap gap-2">{outfits.map((o) => <li key={o.id}><Link className="chip" to={`/outfit/${o.id}`}>{o.name}</Link></li>)}</ul> : <p className="text-sm text-muted">Noch in keinem Outfit.</p>}
       </Section>
-      <button className="btn w-full text-red-600" onClick={trash}>In den Papierkorb</button>
+      <div className="grid grid-cols-2 gap-2"><Link className="btn" to={`/kauf?item=${id}`}>Verkaufen …</Link><button className="btn text-red-600" onClick={trash}>Papierkorb</button></div>
     </Page>
   )
 }
