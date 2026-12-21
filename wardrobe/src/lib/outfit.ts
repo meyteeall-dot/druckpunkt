@@ -36,7 +36,8 @@ const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
 /** Probiert viele Zufallskombinationen und nimmt die mit dem besten Farb-Score. */
 export function randomOutfit(all: Item[], f: Filter): Layer[] {
   const ok = all.filter((i) => usable(i) && (!f.season || !i.seasons.length || i.seasons.includes(f.season)) && (!f.occasion || !i.occasions.length || i.occasions.includes(f.occasion)))
-  const by = (s: Slot) => ok.filter((i) => slotOf(i.category) === s)
+  // Schuhe/Jacke/Extras: ohne passende Markierung lieber irgendein sauberes Teil als keins
+  const by = (s: Slot) => { const m = ok.filter((i) => slotOf(i.category) === s); return m.length || !['Schuhe', 'Jacke', 'Extras'].includes(s) ? m : all.filter((i) => usable(i) && slotOf(i.category) === s) }
   const map = new Map(all.map((i) => [i.id!, i]))
   let best: Layer[] = [], bs = -1
   for (let n = 0; n < 40; n++) {

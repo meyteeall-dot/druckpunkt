@@ -17,6 +17,10 @@ describe('outfit', () => {
     const dirty = all.map((i) => (i.id === 1 ? { ...i, status: 'laundry' as const } : i))
     for (let n = 0; n < 10; n++) expect(randomOutfit(dirty, {}).some((l) => l.itemId === 1)).toBe(false)
   })
+  it('Anlass ohne markierte Schuhe: Schuhe kommen trotzdem dazu', () => {
+    const a = [{ ...all[3], occasions: ['Festlich'] }, all[2]]
+    expect(randomOutfit(a, { occasion: 'Festlich' }).map((l) => l.itemId).sort()).toEqual([3, 4])
+  })
   it('Vervollständigen schlägt fehlenden Slot vor', () => {
     const c = completions(all, withItem([], all[0], map))
     expect(c.Unten?.[0].id).toBe(2); expect(c.Oberteil).toBeUndefined()

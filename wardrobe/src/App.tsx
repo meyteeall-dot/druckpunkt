@@ -7,6 +7,7 @@ import Closet from './pages/Closet'
 import ItemPage from './pages/ItemPage'
 import Outfits from './pages/Outfits'
 import Builder from './pages/Builder'
+import Planer from './pages/Planer'
 import Inspiration from './pages/Inspiration'
 import Colors from './pages/Colors'
 import Profile from './pages/Profile'
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="/" element={<Closet />} />
             <Route path="/item/:id" element={<ItemPage />} />
             <Route path="/outfits" element={<Outfits />} />
+            <Route path="/planer" element={<Planer />} />
             <Route path="/outfit/:id" element={<Builder />} />
             <Route path="/inspiration" element={<Inspiration />} />
             <Route path="/farben" element={<Colors />} />

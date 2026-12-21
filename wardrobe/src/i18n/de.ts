@@ -37,3 +37,13 @@ export const UNDERTONES = {
   warm: { title: 'Warmer Unterton', good: ['#bf5f3d', '#d4a21b', '#6b6b2c', '#b58a52', '#2f9e44', '#f2ead8'], avoid: ['#e0368b', '#c3a6e0', '#808080'], note: 'Gelb-basierte Farben, Gold, Erdtöne.' },
   neutral: { title: 'Neutraler Unterton', good: ['#1d4a33', '#1b5e6b', '#cf9a9f', '#4a6a94', '#d9c7a3', '#6e1423'], avoid: ['#f2d330'], note: 'Du verträgst warm und kühl, gedeckte Töne stehen dir besonders.' },
 }
+
+// Anlass-Planer: occasion = Filter für Schrankteile (siehe t.occasions)
+export const EVENTS = [
+  { name: 'Hochzeit', occasion: 'Festlich', code: 'Festlich bis Cocktail', dos: 'Gedeckte oder kräftige Farben, Kleid oder Anzug, geschlossene Schuhe.', donts: 'Weiß und Creme (der Braut vorbehalten), Jeans, Sneaker.' },
+  { name: 'Vorstellungsgespräch', occasion: 'Arbeit', code: 'Business Casual bis Business', dos: 'Ruhige Farben, saubere Schnitte, Blazer oder Hemd, gepflegte Schuhe.', donts: 'Auffällige Prints, Löcher, zu viel Haut.' },
+  { name: 'Date', occasion: 'Date', code: 'Smart Casual', dos: 'Etwas, worin du dich wohlfühlst, eine Farbe, die dir steht.', donts: 'Neue, ungetestete Schuhe; zu steife Looks.' },
+  { name: 'Party', occasion: 'Party', code: 'Dressed up', dos: 'Ein Statement-Teil, Schuhe, in denen du tanzen kannst.', donts: 'Alles gleichzeitig auffällig machen.' },
+  { name: 'Festival', occasion: 'Alltag', code: 'Praktisch und bunt', dos: 'Bequeme Schuhe, Schichten für kühle Nächte, kleine Tasche.', donts: 'Empfindliche Stoffe, Schuhe ohne Halt.' },
+  { name: 'Business-Dinner', occasion: 'Arbeit', code: 'Business Smart', dos: 'Dunkle, edle Töne, dezente Accessoires.', donts: 'Sportkleidung, grelle Farben.' },
+] as const

@@ -28,4 +28,5 @@ npm run build && npm run preview
 
 ## Stand
 Fertig: Phase 1–4 (Schrank, Outfit-Builder, Farbwelt), Kalender-Woche, Statistik, Inspiration inkl. Nachbauen/Wunschliste.
-Offen: Wetter, Packliste, KI-Funktionen (Phase 8), Lookbook/PDF, Mode-Lexikon, virtuelle Anprobe, Sammlungen (derzeit über Tags), Kategorien-Verwaltung, Pinch-Gesten im Builder (derzeit Regler).
+Planer (`/planer`): Wetter (Open-Meteo, Ort oder Standort nach Erlaubnis) mit Outfit-Vorschlag, Packliste/Kapselgarderobe mit Tagesplan, Anlass-Planer mit Dresscodes.
+Offen: Morgen-Benachrichtigung (als PWA nicht zuverlässig), Wäsche-Tracker-Ansicht, KI-Funktionen (Phase 8), Lookbook/PDF, Mode-Lexikon, virtuelle Anprobe, Sammlungen (derzeit über Tags), Kategorien-Verwaltung, Pinch-Gesten im Builder (derzeit Regler).
