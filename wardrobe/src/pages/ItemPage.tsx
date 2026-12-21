@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { t } from '../i18n/de'
+import { db, type Item } from '../lib/db'
+import { colorName } from '../lib/color'
+import { Chips, Page, Section, Swatch, Thumb } from '../components/ui'
+import { removeBg, resize } from '../lib/image'
+
+export default function ItemPage() {
+  const id = Number(useParams().id)
+  const nav = useNavigate()
+  const stored = useLiveQuery(() => db.items.get(id), [id])
+  const outfits = useLiveQuery(() => db.outfits.filter((o) => o.layers.some((l) => l.itemId === id)).toArray(), [id])
+  const [it, setIt] = useState<Item>()
+  const [msg, setMsg] = useState<string>()
+  useEffect(() => { if (stored && !it) setIt(stored) }, [stored, it])
+  if (!it) return <Page title="…"><p className="text-muted">Lädt …</p></Page>
+
+  const set = <K extends keyof Item>(k: K, v: Item[K]) => { setIt({ ...it, [k]: v }); void db.items.update(id, { [k]: v } as Partial<Item>) }
+  const num = (s: string) => (s === '' ? undefined : Number(s.replace(',', '.')))
+  const cpw = it.price && it.wornCount ? (it.price / it.wornCount).toFixed(2) : null
+
+  async function fixBg() {
+    setMsg('Hintergrund wird entfernt …')
+    const r = await removeBg(it!.img)
+    if (!r.ok) return setMsg('Das hat nicht geklappt (Modell braucht beim ersten Mal Internet). Das Original bleibt erhalten.')
+    const img = await resize(r.blob, 900, 'image/png'); const thumb = await resize(img, 320, 'image/webp')
+    await db.items.update(id, { img, thumb }); setIt({ ...it!, img, thumb }); setMsg(undefined)
+  }
+  async function wear() {
+    const patch = { wornCount: it!.wornCount + 1, lastWorn: Date.now() }
+    await db.items.update(id, patch); setIt({ ...it!, ...patch })
+  }
+  async function trash() {
+    if (!confirm('In den Papierkorb legen? Du kannst es 30 Tage lang wiederherstellen (Profil).')) return
+    await db.items.update(id, { deletedAt: Date.now() }); nav('/')
+  }
+
+  return (
+    <Page title={it.name} action={<button className="btn" onClick={() => nav(-1)}>Zurück</button>}>
+      <div className="rounded-3xl bg-card border border-line checker relative mb-4">
+        <Thumb blob={it.img} alt={`${it.name}, ${colorName(it.color)}`} className="w-full aspect-square p-6" />
+        <button aria-label={it.fav ? 'Favorit entfernen' : 'Als Favorit markieren'} aria-pressed={it.fav} onClick={() => set('fav', !it.fav)} className="absolute top-2 right-2 size-11 text-2xl text-accent">{it.fav ? '★' : '☆'}</button>
+      </div>
+      {msg && <p role="status" className="rounded-xl bg-accent/15 p-3 text-sm mb-4">{msg}</p>}
+      <div className="grid grid-cols-3 gap-2 text-center mb-6">
+        {[[it.wornCount, 'mal getragen'], [cpw ? `${cpw} €` : '–', 'pro Tragen'], [it.lastWorn ? new Date(it.lastWorn).toLocaleDateString('de') : '–', 'zuletzt']].map(([v, l]) => (
+          <div key={l as string} className="rounded-2xl border border-line bg-card py-3"><p className="font-display text-xl">{v}</p><p className="text-[11px] text-muted">{l}</p></div>
+        ))}
+      </div>
+      <div className="flex gap-2 mb-6"><button className="btn btn-primary flex-1" onClick={wear}>Heute getragen</button><button className="btn" onClick={fixBg}>Hintergrund neu</button></div>
+
+      <Section title="Basis">
+        <input className="field mb-2" aria-label="Name" value={it.name} onChange={(e) => set('name', e.target.value)} />
+        <Chips options={t.categories} value={[it.category]} onChange={(v) => v[0] && set('category', v[0])} />
+        <div className="grid grid-cols-2 gap-2 mt-3">
+          <label><span className="label">Marke</span><input className="field" value={it.brand ?? ''} onChange={(e) => set('brand', e.target.value)} /></label>
+          <label><span className="label">Größe</span><input className="field" value={it.size ?? ''} onChange={(e) => set('size', e.target.value)} /></label>
+          <label><span className="label">Material</span><input className="field" value={it.material ?? ''} onChange={(e) => set('material', e.target.value)} /></label>
+          <label><span className="label">Unterkategorie</span><input className="field" value={it.sub ?? ''} onChange={(e) => set('sub', e.target.value)} /></label>
+        </div>
+      </Section>
+
+      <Section title={`Farbe: ${colorName(it.color)} (${it.color})`}>
+        <div className="flex flex-wrap items-center gap-3">
+          {it.colors.map((c) => <button key={c} aria-label={`Hauptfarbe ${colorName(c)}`} aria-pressed={c === it.color} onClick={() => set('color', c)} className={`rounded-full p-1 border-2 ${c === it.color ? 'border-fg' : 'border-transparent'}`}><Swatch hex={c} size={36} /></button>)}
+          <label className="text-xs text-muted flex items-center gap-2">Eigene<input type="color" aria-label="Eigene Farbe wählen" value={it.color} onChange={(e) => { const c = e.target.value; setIt({ ...it, color: c, colors: [c, ...it.colors.filter((x) => x !== c)].slice(0, 4) }); void db.items.update(id, { color: c, colors: [c, ...it.colors.filter((x) => x !== c)].slice(0, 4) }) }} className="size-11" /></label>
+        </div>
+        <p className="text-xs text-muted mt-2">Tippe eine erkannte Farbe an, um sie zur Hauptfarbe zu machen. Nebenfarben: {it.colors.slice(1).map(colorName).join(', ') || '–'}</p>
+      </Section>
+
+      <Section title="Muster & Passform"><Chips options={t.patterns} value={[it.pattern]} onChange={(v) => v[0] && set('pattern', v[0])} /><div className="h-2" /><Chips options={t.fits} value={[it.fit]} onChange={(v) => v[0] && set('fit', v[0])} /></Section>
+      <Section title="Jahreszeiten"><Chips multi options={t.seasons} value={it.seasons} onChange={(v) => set('seasons', v)} /></Section>
+      <Section title="Anlässe"><Chips multi options={t.occasions} value={it.occasions} onChange={(v) => set('occasions', v)} /></Section>
+      <Section title="Status"><Chips options={Object.values(t.statuses)} value={[t.statuses[it.status]]} onChange={(v) => { const k = Object.keys(t.statuses).find((x) => t.statuses[x] === v[0]); if (k) set('status', k as Item['status']) }} /></Section>
+
+      <Section title="Kauf & Pflege">
+        <div className="grid grid-cols-2 gap-2">
+          <label><span className="label">Preis (€)</span><input className="field" inputMode="decimal" value={it.price ?? ''} onChange={(e) => set('price', num(e.target.value))} /></label>
+          <label><span className="label">Kaufdatum</span><input type="date" className="field" value={it.boughtAt ?? ''} onChange={(e) => set('boughtAt', e.target.value)} /></label>
+          <label><span className="label">Gekauft bei</span><input className="field" value={it.shop ?? ''} onChange={(e) => set('shop', e.target.value)} /></label>
+          <label><span className="label">Zustand</span><select className="field" value={it.condition} onChange={(e) => set('condition', e.target.value)}>{t.conditions.map((c) => <option key={c}>{c}</option>)}</select></label>
+        </div>
+        <label className="block mt-2"><span className="label">Pflegehinweise</span><input className="field" value={it.care ?? ''} onChange={(e) => set('care', e.target.value)} /></label>
+        <label className="block mt-2"><span className="label">Tags (Komma getrennt, z. B. Urlaub, Arbeit)</span><input className="field" defaultValue={it.tags.join(', ')} onBlur={(e) => set('tags', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))} /></label>
+        <label className="block mt-2"><span className="label">Notizen</span><textarea className="field py-2" rows={3} value={it.notes ?? ''} onChange={(e) => set('notes', e.target.value)} /></label>
+      </Section>
+
+      <Section title="In Outfits">
+        {outfits?.length ? <ul className="flex flex-wrap gap-2">{outfits.map((o) => <li key={o.id}><Link className="chip" to={`/outfit/${o.id}`}>{o.name}</Link></li>)}</ul> : <p className="text-sm text-muted">Noch in keinem Outfit.</p>}
+      </Section>
+      <button className="btn w-full text-red-600" onClick={trash}>In den Papierkorb</button>
+    </Page>
+  )
+}

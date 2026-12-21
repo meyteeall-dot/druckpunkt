@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+:root { --bg:#f6f2ea; --fg:#1b1a17; --muted:#7a766c; --card:#ffffff; --line:#e3ddd0; --accent:#d9663a; --fs:16px; }
+[data-theme="dark"] { --bg:#141412; --fg:#f1ede4; --muted:#9a968a; --card:#1e1d1a; --line:#33312c; --accent:#ec8157; }
+
+@theme inline {
+  --color-bg: var(--bg); --color-fg: var(--fg); --color-muted: var(--muted);
+  --color-card: var(--card); --color-line: var(--line); --color-accent: var(--accent);
+  --font-display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+html { font-size: var(--fs); }
+body { background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { min-height: 44px; }
+.btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 text-sm font-medium min-h-11 border border-line active:scale-95 transition; }
+.btn-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip { @apply inline-flex items-center rounded-full border border-line px-4 text-sm min-h-11 whitespace-nowrap transition; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.field { @apply w-full rounded-xl border border-line bg-card px-3 min-h-11; }
+.label { @apply text-xs uppercase tracking-widest text-muted mb-1 block; }
+.h1 { font-family: var(--font-display); @apply text-4xl leading-none tracking-tight; }
+.checker { background-image: conic-gradient(#0001 25%, #0000 0 50%, #0001 0 75%, #0000 0); background-size: 16px 16px; }
+.noscroll::-webkit-scrollbar { display: none; }
+@keyframes pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.pop { animation: pop .28s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
