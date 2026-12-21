@@ -4,6 +4,7 @@ import { t } from '../i18n/de'
 import { db, exportAll, importAll, setSetting, wipeAll } from '../lib/db'
 import { loadDemo } from '../lib/demo'
 import { useItems, useSetting } from '../lib/hooks'
+import { MODELS } from '../lib/ai'
 import { Chips, Page, Section, Thumb } from '../components/ui'
 
 const DAY = 864e5
@@ -17,6 +18,9 @@ export default function Profile() {
   const [fs, setFs] = useSetting('fontSize', 16)
   const [styles] = useSetting<string[]>('styles', [])
   const [last] = useSetting<number>('lastBackup', 0)
+  const [key, setKey] = useSetting('apiKey', '')
+  const [consent, setConsent] = useSetting('aiConsent', false)
+  const [model, setModel] = useSetting('aiModel', MODELS[0])
   const [msg, setMsg] = useState<string>()
   const file = useRef<HTMLInputElement>(null)
 
@@ -56,6 +60,14 @@ export default function Profile() {
         <label className="flex items-center gap-3 text-sm mt-3">Schriftgröße<input type="range" min={14} max={22} value={fs} onChange={(e) => setFs(+e.target.value)} className="flex-1" /></label>
         <label className="block mt-3"><span className="label">Name</span><input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <p className="text-sm text-muted mt-2">Stile: {styles.join(', ') || '–'}</p>
+      </Section>
+
+      <Section title="KI (optional)">
+        <p className="text-sm text-muted mb-3">Mit eigenem Anthropic-API-Key: Foto-Analyse, Stylist-Chat, Outfit-Feedback. Ohne Key funktioniert alles andere weiter. Der Key bleibt nur auf diesem Gerät und ist nicht in der Sicherung.</p>
+        <label><span className="label">API-Key</span><input className="field" type="password" autoComplete="off" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value.trim())} /></label>
+        <label className="flex items-start gap-3 text-sm mt-3"><input type="checkbox" className="size-5 mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>Ich verstehe: Bei KI-Funktionen werden Fotos (verkleinert) bzw. meine Schrankliste (nur Namen, Kategorien, Farben) an Anthropic gesendet. Sonst verlässt nichts das Gerät.</span></label>
+        <div className="mt-3"><span className="label">Modell (Haiku: günstiger, Sonnet: klüger)</span><Chips options={MODELS} value={[model]} onChange={(v) => v[0] && setModel(v[0])} /></div>
+        <p className="text-xs text-muted mt-2">Kosten: Nach jeder Anfrage siehst du die verbrauchten Tokens, vorher eine Schätzung. Preise findest du bei Anthropic.</p>
       </Section>
 
       <Section title="Wunschliste">

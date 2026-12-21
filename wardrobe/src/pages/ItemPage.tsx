@@ -6,6 +6,8 @@ import { db, type Item } from '../lib/db'
 import { colorName } from '../lib/color'
 import { Chips, Page, Section, Swatch, Thumb } from '../components/ui'
 import { removeBg, resize } from '../lib/image'
+import { ask, ITEM_SYSTEM, parseItemJson, toJpegBase64 } from '../lib/ai'
+import { useSetting } from '../lib/hooks'
 
 export default function ItemPage() {
   const id = Number(useParams().id)
@@ -14,6 +16,7 @@ export default function ItemPage() {
   const outfits = useLiveQuery(() => db.outfits.filter((o) => o.layers.some((l) => l.itemId === id)).toArray(), [id])
   const [it, setIt] = useState<Item>()
   const [msg, setMsg] = useState<string>()
+  const [key] = useSetting('apiKey', ''); const [consent] = useSetting('aiConsent', false)
   useEffect(() => { if (stored && !it) setIt(stored) }, [stored, it])
   if (!it) return <Page title="…"><p className="text-muted">Lädt …</p></Page>
 
@@ -27,6 +30,15 @@ export default function ItemPage() {
     if (!r.ok) return setMsg('Das hat nicht geklappt (Modell braucht beim ersten Mal Internet). Das Original bleibt erhalten.')
     const img = await resize(r.blob, 900, 'image/png'); const thumb = await resize(img, 320, 'image/webp')
     await db.items.update(id, { img, thumb }); setIt({ ...it!, img, thumb }); setMsg(undefined)
+  }
+  async function aiFill() {
+    setMsg('KI analysiert das Foto …')
+    try {
+      const r = await ask(ITEM_SYSTEM, [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await toJpegBase64(it!.img, 512) } }, { type: 'text', text: 'Analysiere dieses Teil.' }] }], 400)
+      const p = parseItemJson(r.text)
+      if (!p) return setMsg('Die KI-Antwort war nicht lesbar. Nichts wurde geändert.')
+      await db.items.update(id, p); setIt({ ...it!, ...p }); setMsg(`Ausgefüllt: ${Object.keys(p).join(', ')} (${r.usage.input + r.usage.output} Tokens). Bitte kurz prüfen.`)
+    } catch (e) { setMsg((e as Error).message) }
   }
   async function wear() {
     const patch = { wornCount: it!.wornCount + 1, lastWorn: Date.now() }
@@ -50,6 +62,7 @@ export default function ItemPage() {
         ))}
       </div>
       <div className="flex gap-2 mb-6"><button className="btn btn-primary flex-1" onClick={wear}>Heute getragen</button><button className="btn" onClick={fixBg}>Hintergrund neu</button></div>
+      {key && consent && <button className="btn w-full mb-6" onClick={() => void aiFill()}>✦ Mit KI ausfüllen</button>}
 
       <Section title="Basis">
         <input className="field mb-2" aria-label="Name" value={it.name} onChange={(e) => set('name', e.target.value)} />

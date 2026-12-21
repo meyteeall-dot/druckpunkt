@@ -58,7 +58,9 @@ const BLOBS = ['img', 'thumb']
 export async function exportAll(): Promise<Blob> {
   const out: Record<string, unknown[]> = {}
   for (const tbl of db.tables) {
-    out[tbl.name] = await Promise.all((await tbl.toArray()).map(async (row) => {
+    // Der API-Key gehört nie in eine Sicherungsdatei.
+    const rows = (await tbl.toArray()).filter((r) => !(tbl.name === 'settings' && r.key === 'apiKey'))
+    out[tbl.name] = await Promise.all(rows.map(async (row) => {
       for (const k of BLOBS) if (row[k] instanceof Blob) row[k] = { __blob: await b2d(row[k]) }
       return row
     }))
@@ -71,7 +73,8 @@ export async function importAll(file: File) {
   for (const tbl of db.tables) {
     const rows = j.data[tbl.name] ?? []
     for (const row of rows) for (const k of BLOBS) if (row[k]?.__blob) row[k] = await d2b(row[k].__blob)
-    await tbl.clear(); await tbl.bulkAdd(rows)
+    const keep = tbl.name === 'settings' ? await tbl.get('apiKey') : undefined
+    await tbl.clear(); await tbl.bulkAdd(rows); if (keep) await tbl.put(keep)
   }
   await setSetting('lastBackup', Date.now())
 }

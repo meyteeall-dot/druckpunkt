@@ -19,7 +19,7 @@ export default function Outfits() {
 
   return (
     <Page title="Outfits" action={<Link to="/outfit/neu" className="btn btn-primary">+ Neu</Link>}>
-      <Link to="/planer" className="btn w-full mb-6">Planer: Wetter · Packliste · Anlass</Link>
+      <div className="grid grid-cols-2 gap-2 mb-6"><Link to="/planer" className="btn">Planer</Link><Link to="/stylist" className="btn">✦ Stylist (KI)</Link></div>
       <Section title="Diese Woche">
         <ul className="grid grid-cols-7 gap-1 text-center">
           {week.map((d) => { const o = oMap.get(byDate.get(iso(d)) ?? -1); return (
