@@ -27,7 +27,7 @@ npm run build && npm run preview
 `src/lib` (color, outfit, db, image, demo) · `src/pages` (5 Tabs + Item + Builder) · `src/components` · `src/i18n`
 
 ## Funktionen
-- **Schrank:** Foto per Kamera/Galerie (mehrfach), automatische Hintergrundentfernung und Farberkennung, Suche, Filter, Sortierung, Sammlungen (Tags), Mehrfachauswahl, Status (Wäsche, Reparatur, verliehen), Papierkorb 30 Tage, Rückgängig-Toasts.
+- **Schrank:** Foto per Kamera/Galerie (mehrfach), automatische Hintergrundentfernung mit Zuschnitt aufs Motiv (mittig im Quadrat; ohne Modell Zuschnitt nach Hintergrundfarbe) und Farberkennung, Suche, Filter, Sortierung, Sammlungen (Tags), Mehrfachauswahl, Status (Wäsche, Reparatur, verliehen), Papierkorb 30 Tage, Rückgängig-Toasts.
 - **Outfits:** Collage mit Drag, Pinch und Drehen, Schnell-Modus, Live-Farbscore, Würfeln, „Vervollständige mein Outfit“, virtuelle Puppe, Export 1:1 / 9:16, Duplizieren.
 - **Farben:** Farbkreis mit sechs Harmonien, Schrank-Analyse, Kombinier-Hilfe, Farbtyp-Check, Psychologie, Trendfarben, Kontrast- und Farbenblind-Prüfung.
 - **Planung:** Wetter (Open-Meteo), Packliste/Kapselgarderobe, Anlass-Planer, Monatskalender mit Streak und Erfolgen, Wäsche-Tracker.

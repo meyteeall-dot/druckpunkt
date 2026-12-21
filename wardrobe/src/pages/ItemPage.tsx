@@ -5,7 +5,7 @@ import { t } from '../i18n/de'
 import { db, type Item } from '../lib/db'
 import { colorName } from '../lib/color'
 import { Chips, Page, Section, Swatch, Thumb } from '../components/ui'
-import { removeBg, resize } from '../lib/image'
+import { cutout, resize } from '../lib/image'
 import { ask, ITEM_SYSTEM, parseItemJson, toJpegBase64 } from '../lib/ai'
 import { useCategories, useSetting } from '../lib/hooks'
 import { haptic, toast } from '../lib/toast'
@@ -28,8 +28,8 @@ export default function ItemPage() {
 
   async function fixBg() {
     setMsg('Hintergrund wird entfernt …')
-    const r = await removeBg(it!.img)
-    if (!r.ok) return setMsg('Das hat nicht geklappt (Modell braucht beim ersten Mal Internet). Das Original bleibt erhalten.')
+    const r = await cutout(it!.img, true)
+    if (!r.ok) return setMsg('Das Freistellen hat nicht geklappt (Modell braucht beim ersten Mal Internet). Das Original bleibt erhalten.')
     const img = await resize(r.blob, 900, 'image/png'); const thumb = await resize(img, 320, 'image/webp')
     await db.items.update(id, { img, thumb }); setIt({ ...it!, img, thumb }); setMsg(undefined)
   }
@@ -64,7 +64,7 @@ export default function ItemPage() {
           <div key={l as string} className="card py-3"><p className="display text-xl">{v}</p><p className="text-[11px] text-muted">{l}</p></div>
         ))}
       </div>
-      <div className="flex gap-2 mb-6"><button className="btn btn-primary flex-1" onClick={wear}>Heute getragen</button><button className="btn" onClick={fixBg}>Hintergrund neu</button></div>
+      <div className="flex gap-2 mb-6"><button className="btn btn-primary flex-1" onClick={wear}>Heute getragen</button><button className="btn" onClick={fixBg}>Neu freistellen</button></div>
       {key && consent && <button className="btn w-full mb-6" onClick={() => void aiFill()}>✦ Mit KI ausfüllen</button>}
 
       <Section title="Basis">
