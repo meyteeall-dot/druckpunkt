@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { EVENTS, t } from '../i18n/de'
 import { db, type Layer } from '../lib/db'
-import { useItems, useSetting } from '../lib/hooks'
+import { useAiReady, useItems, useSetting } from '../lib/hooks'
+import { ask, parseOutfitIds, toJpegBase64 } from '../lib/ai'
+import { toast } from '../lib/toast'
 import { findPlace, forecast, myPosition, type Day, type Place } from '../lib/weather'
 import { capsule, wxFilter, wxTip } from '../lib/plan'
 import { outfitScore, randomOutfit } from '../lib/outfit'
@@ -49,12 +51,20 @@ function Weather() {
 }
 
 function Pack() {
-  const w = usePlace(); const items = useItems()
+  const w = usePlace(); const items = useItems(); const ai = useAiReady()
   const [days, setDays] = useSetting('packDays', 5); const [temp, setTemp] = useState<string[]>(['mild']); const [occ, setOcc] = useState<string[]>(['Alltag'])
   const [checked, setChecked] = useSetting<number[]>('packChecked', [])
   const avg = w.days ? w.days.slice(0, days).reduce((s, x) => s + x.tmax, 0) / Math.min(days, w.days.length) : undefined
   useEffect(() => { if (avg !== undefined) setTemp([avg < 12 ? 'kalt' : avg > 22 ? 'warm' : 'mild']) }, [avg])
   const pack = useMemo(() => capsule(items ?? [], { days, temp: (temp[0] ?? 'mild') as 'mild', occasions: occ }), [items, days, temp, occ])
+  async function scanCase(f?: File) { // Koffer-Scan: Foto vom gepackten Koffer, die KI hakt erkannte Teile ab
+    if (!f) return
+    try {
+      const r = await ask('Du siehst ein Foto eines gepackten Koffers oder einer Auslage. Prüfe, welche Teile aus der Liste (id|Name|Farbe) sichtbar sind. Antworte mit genau einer Zeile: OUTFIT: id,id,id (nur sichere Treffer).', [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await toJpegBase64(f, 1024) } }, { type: 'text', text: pack.items.map((i) => `${i.id}|${i.name}|${i.color}`).join('\n') }] }], 200)
+      const ids = parseOutfitIds(r.text, new Set(pack.items.map((i) => i.id!))); setChecked([...new Set([...checked, ...ids])])
+      toast(`${ids.length} erkannt, ${pack.items.length - new Set([...checked, ...ids]).size} fehlen noch`)
+    } catch (e) { toast((e as Error).message) }
+  }
   return (<>
     <p className="label">Reiseziel (optional, für das Wetter)</p><PlaceBox w={w} />
     <label className="flex items-center gap-3 text-sm my-3">Tage: <b>{days}</b><input type="range" min={1} max={14} value={days} onChange={(e) => setDays(+e.target.value)} className="flex-1" /></label>
@@ -65,7 +75,9 @@ function Pack() {
       {!pack.items.length && <p className="text-sm text-muted">Nichts Passendes im Schrank gefunden.</p>}
       <ul>{pack.items.map((i) => { const on = checked.includes(i.id!); return (
         <li key={i.id}><label className="flex items-center gap-3 min-h-12"><input type="checkbox" className="size-5" checked={on} onChange={() => setChecked(on ? checked.filter((x) => x !== i.id) : [...checked, i.id!])} /><Thumb blob={i.thumb} alt="" className="size-10" /><span className={`text-sm ${on ? 'line-through text-muted' : ''}`}>{i.name}</span></label></li>) })}</ul>
-      {!!pack.items.length && <button className="text-xs underline min-h-11" onClick={() => setChecked([])}>Haken zurücksetzen</button>}
+      {!!pack.items.length && <div className="flex items-center gap-3"><button className="text-xs underline min-h-11" onClick={() => setChecked([])}>Haken zurücksetzen</button>
+        {ai && <label className="chip cursor-pointer">✦ Koffer-Scan<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => void scanCase(e.target.files?.[0])} /></label>}</div>}
+      <p className="text-xs text-muted mt-1">{checked.filter((id) => pack.items.some((i) => i.id === id)).length} von {pack.items.length} eingepackt.</p>
     </Section>
     <Section title="Outfit pro Tag">
       {pack.plan.map((d, k) => <div key={k} className="flex items-center gap-2 mb-1.5"><span className="w-12 text-xs text-muted">Tag {k + 1}</span>{d.map((i) => <Thumb key={i.id} blob={i.thumb} alt={i.name} className="size-12 rounded-lg bg-card border border-line p-0.5" />)}</div>)}
